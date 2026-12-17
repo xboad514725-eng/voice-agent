@@ -276,11 +276,11 @@ var STR = {
     micmissing:'المتصفح ده مش بيدعم التسجيل، أو الصفحة مش على HTTPS.',
     tooshort:'الصوت كان قصير أوي، جرب تاني.',
     nonet:'مفيش اتصال بالنت.',
-    keybad:'المفتاح مش صح. شوفه تاني من إعدادات.',
+    keybad:'جوجل رفضت المفتاح. لو جديد استنى دقيقة، واتأكد إنه كامل (AQ. أو AIza) ومفيش مسافة في الآخر.',
     quota:'الحد المجاني خلص دلوقتي، استنى شوية وجرب تاني.',
     apierr:'حصل خطأ من جوجل: ', 
     stop:'اضغط عشان توقف', clear:'مسح',
-    saved:'تم الحفظ', nokey:'مفيش مفتاح', keyok:'المفتاح محفوظ',
+    saved:'تم الحفظ', nokey:'مفيش مفتاح', keyok:'المفتاح محفوظ', keyshort:'المفتاح شكله ناقص — كوبيه كله تاني.',
     testing:'بجرب الاتصال...', testok:'الاتصال شغال ✓', testfail:'الاتصال فشل: ',
     copynote:'المفتاح محفوظ في المتصفح بس.',
     bargeLabel:'المقاطعة', bargeOn:'شغال — اقدر اقاطعك وانت بتتكلم', bargeOff:'مقفول — اضغط المايك عشان توقفني',
@@ -315,11 +315,11 @@ var STR = {
     micmissing:'This browser cannot record audio, or the page is not on HTTPS.',
     tooshort:'That was too short. Try again.',
     nonet:'No internet connection.',
-    keybad:'That key looks wrong. Check it in settings.',
+    keybad:'Google rejected the key. A new key can take a minute; check it is complete (AQ. or AIza) with no trailing space.',
     quota:'Free limit reached for now. Wait a bit and retry.',
     apierr:'Google returned an error: ',
     stop:'Tap to stop', clear:'Clear',
-    saved:'Saved', nokey:'No key', keyok:'Key saved',
+    saved:'Saved', nokey:'No key', keyok:'Key saved', keyshort:'That key looks incomplete — copy it again.',
     testing:'Testing connection...', testok:'Connection works ✓', testfail:'Connection failed: ',
     copynote:'The key stays in this browser only.',
     bargeLabel:'Interrupting', bargeOn:'On — you can cut me off while I speak', bargeOff:'Off — tap the mic to stop me',
@@ -352,8 +352,18 @@ function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; 
 function lsSet(k,v){ try{ localStorage.setItem(k,v); return true; }catch(e){ return false; } }
 function lsDel(k){ try{ localStorage.removeItem(k); }catch(e){} }
 
+function cleanKey(k){
+  return String(k || '').replace(/[\s\u200b\u200c\u200d\u200e\u200f\ufeff]/g, '').trim();
+}
+function keyProblem(k){
+  var key = cleanKey(k);
+  if(!key) return 'empty';
+  if(key.indexOf('AQ.') === 0) return key.length < 40 ? 'short' : '';
+  if(key.indexOf('AIza') === 0) return key.length < 35 ? 'short' : '';
+  return key.length < 20 ? 'short' : '';
+}
 function loadPrefs(){
-  var k = lsGet(LS.key); if(k) S.key = k;
+  var k = lsGet(LS.key); if(k) S.key = cleanKey(k);
   var m = lsGet(LS.model); if(m) S.model = m;
   var l = lsGet(LS.lang); if(l) S.lang = l;
   var u = lsGet(LS.ui); if(u) S.ui = u;
@@ -498,6 +508,14 @@ function stripForSpeech(s){
   return String(s).replace(/[*_`#>]/g,'').replace(/\[(.*?)\]\(.*?\)/g,'$1').replace(/\s+/g,' ').trim();
 }
 function speak(text){
+  if(!text) return;
+  if(S.key && S.provider === 'gemini' && !S.ttsOff){
+    speakGemini(text).catch(function(){ speakBrowser(text); });
+    return;
+  }
+  speakBrowser(text);
+}
+function speakBrowser(text){
   if(!('speechSynthesis' in window) || !text) return;
   try{ window.speechSynthesis.cancel(); }catch(e){}
   var clean = stripForSpeech(text);
@@ -516,9 +534,67 @@ function speak(text){
 }
 function stopSpeaking(){
   S.bargeArm = false;
+  if(S.ttsSrc){ try{ S.ttsSrc.stop(); }catch(e){} S.ttsSrc = null; }
   if('speechSynthesis' in window){ try{ window.speechSynthesis.cancel(); }catch(e){} }
   S.speaking = false;
   if(!S.recording && S.micIdle){ S.micIdle = false; closeMic(); }
+}
+
+/* ---------- spoken reply: Gemini TTS first, browser voice only as a fallback ---------- */
+var TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+var TTS_VOICE_AR = 'Kore', TTS_VOICE_EN = 'Puck';
+function playPcm(b64, rate){
+  var bin = atob(b64), n = bin.length, bytes = new Uint8Array(n);
+  for(var i=0;i<n;i++) bytes[i] = bin.charCodeAt(i);
+  var pcm = new Int16Array(bytes.buffer, 0, Math.floor(n/2));
+  var Ctx = window.AudioContext || window.webkitAudioContext;
+  if(!S.audioCtx || S.audioCtx.state === 'closed') S.audioCtx = new Ctx();
+  var ctx = S.audioCtx;
+  var buf = ctx.createBuffer(1, pcm.length, rate || 24000);
+  var ch = buf.getChannelData(0);
+  for(var j=0;j<pcm.length;j++) ch[j] = pcm[j] / 32768;
+  var src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(ctx.destination);
+  S.ttsSrc = src;
+  return new Promise(function(resolve){
+    src.onended = function(){ if(S.ttsSrc === src) S.ttsSrc = null; resolve(); };
+    src.start();
+  });
+}
+function speakGemini(text){
+  var arabic = /[\u0600-\u06FF]/.test(text);
+  var url = API + encodeURIComponent(TTS_MODEL) + ':generateContent';
+  var body = {
+    contents:[{role:'user', parts:[{text: stripForSpeech(text).slice(0, 1200)}]}],
+    generationConfig:{
+      responseModalities:['AUDIO'],
+      speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName: arabic ? TTS_VOICE_AR : TTS_VOICE_EN}}}
+    }
+  };
+  return fetch(url, {
+    method:'POST',
+    headers:{'Content-Type':'application/json','x-goog-api-key':S.key},
+    body: JSON.stringify(body)
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(d){
+      if(!r.ok) throw new Error('tts ' + r.status);
+      var cand = d.candidates && d.candidates[0];
+      var parts = (cand && cand.content && cand.content.parts) || [];
+      for(var i=0;i<parts.length;i++){
+        var inl = parts[i].inlineData || parts[i].inline_data;
+        if(inl && inl.data){
+          S.speaking = true;
+          setStatus(t('speaking'));
+          return playPcm(inl.data, 24000).then(function(){
+            S.speaking = false;
+            if(!S.busy && !S.recording) setStatus('');
+          });
+        }
+      }
+      throw new Error('tts no audio');
+    });
+  });
 }
 
 /* ---------- audio capture ---------- */
@@ -865,9 +941,10 @@ function parseOut(raw){
 function friendlyError(status, data){
   var msg = (data && data.error && data.error.message) || '';
   var st = (data && data.error && data.error.status) || '';
+  if(status === 401) return t('keybad') + ' (401 ' + (st || 'UNAUTHENTICATED') + ')' + (msg ? ': ' + msg : '');
   if(status === 400 || status === 403){
-    if(/API key|API_KEY|permission|credential/i.test(msg) || /API_KEY|PERMISSION/.test(st)) return t('keybad');
-    return t('apierr') + msg;
+    if(/API key|API_KEY|permission|credential/i.test(msg) || /API_KEY|PERMISSION/.test(st)) return t('keybad') + ' (' + status + ' ' + (st || '') + ')' + (msg ? ': ' + msg : '');
+    return t('apierr') + status + ' ' + (st ? st + ': ' : '') + msg;
   }
   if(status === 429) return t('quota');
   return t('apierr') + (msg || ('HTTP ' + status));
@@ -1186,6 +1263,7 @@ function diag(){
     arabicVoiceNames: arVoices.slice(0,3).map(function(v){ return v.name + ' (' + v.lang + ')'; }),
     localStorage: lsOk,
     hasKey: !!S.key,
+    tts: (S.key && S.provider === 'gemini') ? TTS_MODEL : 'browser',
     provider: S.provider,
     model: S.provider === 'openai' ? S.oaiModel : S.model,
     uiLang: S.ui,
@@ -1266,7 +1344,7 @@ function boot(){
   });
 
   $('savebtn').addEventListener('click', function(){
-    S.key = $('keyin').value.trim();
+    S.key = cleanKey($('keyin').value);
     S.model = $('modelin').value;
     S.lang = $('langsel').value;
     S.barge = $('bargesel').value === '1';
@@ -1281,7 +1359,8 @@ function boot(){
     S.mode = newMode;
     savePrefs();
     applyUi();
-    setStatus(t('keyok'), '');
+    var kp = keyProblem(S.key);
+    setStatus(kp === 'short' ? t('keyshort') : t('keyok'), kp === 'short' ? 'warn' : '');
     closeSettings();
     setTimeout(function(){ setStatus(t('tap')); }, 1800);
   });
