@@ -186,8 +186,8 @@
 
     <label class="f" for="provsel" id="s_provlabel">مزوّد الذكاء</label>
     <select class="f" id="provsel">
+      <option value="gemini" data-i18n="optGemini">Gemini Flash (مجاني — الافتراضي)</option>
       <option value="zhipu" data-i18n="optZhipu">Zhipu GLM-4.7-Flash (مجاني)</option>
-      <option value="gemini" data-i18n="optGemini">Gemini (فيه مجاني)</option>
       <option value="modelscope" data-i18n="optMS">ModelScope (٢٠٠٠ مجانًا/يوم)</option>
       <option value="siliconflow" data-i18n="optSF">SiliconFlow (موديلات صغيرة مجانية)</option>
       <option value="openai" data-i18n="optOpenai">OpenAI (ChatGPT، مدفوع)</option>
@@ -257,7 +257,7 @@ var S = {
   key:'', model:MODEL_DEFAULT, lang:'auto', ui:'ar',
   msgs:[], busy:false, recording:false, speaking:false,
   barge:true, bargeArm:false, micIdle:false, pendingMic:null,
-  provider:'zhipu', oaiModel:'glm-4.7-flash', oaiStt:'gpt-transcribe', tools:'code',
+  provider:'gemini', oaiModel:'glm-4.7-flash', oaiStt:'gpt-transcribe', tools:'code',
   mode:'auto', skillsText:'', skillsState:'idle', _secs:null, lastPacks:[],
   stream:null, recorder:null, chunks:[], audioCtx:null, analyser:null,
   raf:0, t0:0, lastVoice:0, voices:[]
@@ -293,7 +293,7 @@ var STR = {
     save:'حفظ', test:'اختبار الاتصال', diagBtn:'التشخيص', del:'حذف المفتاح', close:'قفل',
     l_key:'جيب مفتاح مجاني', l_repo:'الكود على GitHub',
     bargeHint:'اتكلم وهو بيرد، وهو هيقف يسمعك',
-    provLabel:'مزوّد الذكاء', optGemini:'Gemini (فيه مجاني)', optOpenai:'OpenAI (مدفوع)', optZhipu:'Zhipu GLM-4.7-Flash (مجاني)', optMS:'ModelScope (٢٠٠٠ مجانًا/يوم)', optSF:'SiliconFlow (موديلات صغيرة)',
+    provLabel:'مزوّد الذكاء', optGemini:'Gemini Flash (مجاني — الافتراضي)', optOpenai:'OpenAI (مدفوع)', optZhipu:'Zhipu GLM-4.7-Flash (مجاني)', optMS:'ModelScope (٢٠٠٠ مجانًا/يوم)', optSF:'SiliconFlow (موديلات صغيرة)',
     oaiLabel:'موديل OpenAI', oaiHint:'gpt-6-luna رخيص، gpt-6.1-terra وسط، gpt-6.3-astra الأقوى',
     s_keyhelp:'Zhipu: bigmodel.cn (مجاني). Gemini: aistudio.google.com/apikey. ModelScope: modelscope.cn. SiliconFlow: siliconflow.cn. OpenAI: platform.openai.com/api-keys.',
     l_oai:'مفتاح OpenAI',
@@ -332,7 +332,7 @@ var STR = {
     save:'Save', test:'Test connection', diagBtn:'Diagnostics', del:'Delete key', close:'Close',
     l_key:'Get a free key', l_repo:'Code on GitHub',
     bargeHint:'Talk while it answers and it stops to listen',
-    provLabel:'AI provider', optGemini:'Gemini (free tier)', optOpenai:'OpenAI (paid)', optZhipu:'Zhipu GLM-4.7-Flash (free)', optMS:'ModelScope (2000 free/day)', optSF:'SiliconFlow (small free models)',
+    provLabel:'AI provider', optGemini:'Gemini Flash (free — default)', optOpenai:'OpenAI (paid)', optZhipu:'Zhipu GLM-4.7-Flash (free)', optMS:'ModelScope (2000 free/day)', optSF:'SiliconFlow (small free models)',
     oaiLabel:'OpenAI model', oaiHint:'gpt-6-luna cheapest, gpt-6.1-terra mid, gpt-6.3-astra strongest',
     s_keyhelp:'Gemini: aistudio.google.com/apikey (free). OpenAI: platform.openai.com/api-keys.',
     l_oai:'OpenAI key',
