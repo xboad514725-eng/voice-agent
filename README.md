@@ -35,11 +35,11 @@ Add it to your home screen for a full-screen app feel (Chrome: menu → Add to H
 ## Two versions
 
 - **Light** — the condensed rules only, a few thousand characters. Fastest, made for the phone: https://xboad514725-eng.github.io/voice-agent/?v=light
-- **Full** — the same app, but `skills.md` (the complete text of the 13 packs below, ~375 KB) is loaded and put in the system prompt as reference: https://xboad514725-eng.github.io/voice-agent/?v=full
+- **Full** — the same app, but `skills.md` (the complete text of the 17 packs below, ~426 KB) is loaded and put in the system prompt as reference: https://xboad514725-eng.github.io/voice-agent/?v=full
 
 Switch inside Settings → **النسخة**. The full version sends the whole pack with every request, so each turn costs more tokens and takes longer; the app shows the seconds next to each reply so you can compare.
 
-## Which skill packs are in `skills.md` (13 packs, ~375 KB, complete text)
+## Which skill packs are in `skills.md` (17 packs, ~426 KB, complete text)
 
 - obra/superpowers — README, brainstorming, writing-plans
 - mattpocock/skills — README, to-spec, grilling, tdd, implement, code-review
@@ -56,8 +56,16 @@ Switch inside Settings → **النسخة**. The full version sends the whole pa
 - anthropics/skills — README
 - addyosmani/agent-skills — README
 - rohitg00/ai-engineering-from-scratch — method extract only (the repo is a curriculum)
+- anthropics/skills — skills/pptx (presentations)
+- obra/superpowers — verification-before-completion (evidence before claims)
+- trailofbits/skills — fp-check, c-review (security)
+- thedotmack/claude-mem — method extract only (the plugin needs a local DB and hooks)
 
 Where a pack needs a runtime the browser cannot give it (ui-ux-pro-max's Python scripts, archify's HTML renderer, hyperframes' Node video pipeline, Understand-Anything's indexer, paperclip's server, caveman's CLI proxy), only its method is in the prompt. The tool part is not available in this app.
+
+## Memory between sessions
+
+The last 24 turns are saved in this browser (`localStorage`) and come back when you reopen the page, so it does not ask you to repeat yourself. Settings → **مسح المحادثة المحفوظة** wipes it. Nothing leaves the phone.
 
 ## Talking over it
 

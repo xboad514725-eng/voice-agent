@@ -6378,3 +6378,714 @@ Key shared semantics:
 ########## AI Engineering from Scratch — method extract (rohitg00/ai-engineering-from-scratch; the repo is a curriculum, so this is the behaviour, not the course) ##########
 
 Build the smallest working version of the thing first, run it on real input, read the failure, keep the code and the run results next to each other, then improve one piece at a time. Do not read a whole course or plan before building something runnable. Every step ends with something executed and its output seen, never with a description of what it would do.
+
+
+########## Anthropic PPTX skill (anthropics/skills, skills/pptx, full) ##########
+
+---
+name: pptx
+description: "Use this skill any time a .pptx or .potx file is involved in any way — as input, output, or both. This includes: creating slide decks, pitch decks, or presentations; reading, parsing, or extracting text from any .pptx or .potx file (even if the extracted content will be used elsewhere, like in an email or summary); editing, modifying, or updating existing presentations; combining or splitting slide files; working with templates (.potx), layouts, speaker notes, or comments. Trigger whenever the user mentions \"deck,\" \"slides,\" \"presentation,\" or references a .pptx or .potx filename, regardless of what they plan to do with the content afterward. If a .pptx or .potx file needs to be opened, created, or touched, use this skill."
+license: Complete terms in LICENSE.txt
+---
+
+# PPTX creation, editing, and analysis
+
+A \`.pptx\` is a ZIP archive of XML files. Choose your approach by task:
+
+| Task | Approach |
+|---|---|
+| **Create** a new deck | Write a \`pptxgenjs\` script — see gotchas below — and build it as a [structured deck](#structured-decks) unless the user asks for a quick throwaway |
+| **Edit** an existing deck, or build from a template | unpack → edit \`ppt/slides/slideN.xml\` → zip |
+| **Read** content | \`python scripts/slide_text.py deck.pptx\` (one block per slide under \` \` markers); visual grid: \`python scripts/thumbnail.py deck.pptx\` |
+
+## Scripts
+
+Paths are relative to this skill's directory. Everything else is plain Python, \`node\`, or shell.
+
+| Script | What it does |
+|---|---|
+| \`scripts/slide_text.py deck.pptx\` | Every slide's title, text, tables, chart data (scatter and bubble charts: series names only), picture alt text and speaker notes, as markdown. Reads \`.potx\` too |
+| \`scripts/thumbnail.py deck.pptx [prefix]\` | Labeled grid of every slide, for picking template layouts. \`.pptx\` only. Pass \`prefix\` — it defaults to \`thumbnails\`, which overwrites the grids of any other deck done in the same directory |
+| \`scripts/add_slide.py unpacked/ slide2.xml [--after slideN.xml]\` | Duplicate a slide (or a \`slideLayoutN.xml\`) with all the package bookkeeping. Also takes a \`.pptx\` directly with \`-o out.pptx\` |
+| \`scripts/clean.py unpacked/\` | Delete slides, media, and rels no longer referenced. Run **after** \` \` is final |
+| \`scripts/apply_theme.js\` | Node module: \`const { applyTheme } = require("<this skill's directory>/scripts/apply_theme.js")\`. \`await applyTheme("deck.pptx", THEME)\` after \`pres.writeFile()\` writes \`THEME\`'s colors and name (escaped for XML) into the deck's theme, for [structured decks](#structured-decks). Also a CLI: \`node scripts/apply_theme.js deck.pptx theme.json\` |
+| \`scripts/office/validate.py deck.pptx [--original src.pptx]\` | Schema, relationship, content-type, chart and slide checks; each failure names its fix. Pass \`--original\` for any template-derived deck — it baselines the schema checks against the template, so the template's own XSD errors don't read as yours |
+| \`scripts/office/soffice.py --headless --convert-to pdf deck.pptx\` | LibreOffice wrapper — bare \`soffice\` hangs in this sandbox |
+
+## Creating with pptxgenjs — gotchas
+
+\`pptxgenjs\` is preinstalled — do not run \`npm install\` first; write the script and \`require('pptxgenjs')\` directly. Only if that require fails: \`npm install pptxgenjs\`. The model knows the API; these are the footguns:
+
+- **Set \`pres.layout\` before adding slides.** The default canvas is \`LAYOUT_16x9\` = **10" × 5.625"**, not 13.3" wide. Coordinates past the edge are written, not clamped — the shape just isn't on the slide. (\`LAYOUT_WIDE\` is 13.3" × 7.5".)
+- **Hex colors: never \`#\`, never 8 digits.** \`color: "FF0000"\`. Both \`"#FF0000"\` and alpha baked into the hex (\`"00000020"\`) **corrupt the file**. For translucency: \`transparency: 0-100\` on fills and images, \`opacity: 0.0-1.0\` on shadows — each is silently ignored on the other.
+- **pptxgenjs mutates option objects in place** (converts values to EMU on first use). Never share one \`shadow\`/options object across two \`add*\` calls — build a fresh object each time.
+- **Shadow \`offset\` must be ≥ 0** — a negative offset corrupts the file. To cast a shadow upward, use \`angle: 270\` with a positive offset.
+- **\`letterSpacing\` is silently ignored** — the real option is \`charSpacing\`.
+- **Lists:** \`bullet: true\` on each item, never a literal \`•\` (renders double bullets). Set \`breakLine: true\` on every array item except the last. Space bulleted paragraphs with \`paraSpaceAfter\`, not \`lineSpacing\` (huge gaps).
+- **One \`new pptxgen()\` per output file** — never reuse an instance.
+- **\`rectRadius\` only works on \`ROUNDED_RECTANGLE\`**, not \`RECTANGLE\`.
+- **Gradient fills aren't supported** — use a gradient image as the background instead.
+- **Every \`addText\` call without a \`placeholder\` needs \`isTextBox: true\`** — without it the shape lacks \`txBox="1"\`, so screen readers announce the text as a "graphic" instead of a text box. No visual change.
+- **Text boxes have built-in internal padding** — set \`margin: 0\` whenever text must align with a shape, line, or icon at the same x.
+- **Speaker notes go in \`slide.addNotes("...")\`** (plain text, once per slide), never in a text box on the slide.
+- **Keep charts native.** Use \`addChart()\` for everything PowerPoint can chart (pass an array of \`{type, data, options}\` for combos). For PowerPoint-native features the library doesn't expose (trendlines, error bars), compute the extra series yourself or post-process the generated OOXML — do not fall back to a rendered image. Only chart types PowerPoint has no native form for (Sankey, network, chord) go in as images.
+- **Default charts render bare** — no title, no data labels, dated palette. Set \`showTitle\` + \`title\`, \`showValue: true\` + \`dataLabelPosition\`, \`chartColors: [...]\` from your palette, and quiet the frame (\`catAxisLabelColor\`/\`valAxisLabelColor\`, \`valGridLine: { color, size }\`, \`catGridLine: { style: "none" }\`, \`showLegend: false\` for a single series).
+- **On a stacked bar or column chart, \`dataLabelPosition\` must be \`ctr\`, \`inEnd\`, or \`inBase\`.** \`outEnd\` **corrupts the file**.
+- **A combo series using \`secondaryValAxis\`/\`secondaryCatAxis\` needs both \`valAxes\` and \`catAxes\` on the chart options, two entries each.** Without them pptxgenjs writes axis *ids* it never declares, and PowerPoint **discards that chart** and reports the file as corrupt. Supplying only \`valAxes\` is not enough.
+- **After \`writeFile()\`, run \`python scripts/office/validate.py deck.pptx\`.** It reports many of the chart and slide-XML faults PowerPoint refuses or repairs, the two above among them, and names the fix for each. Fix them in your generator, not by hand-editing the packed XML.
+- **Never reorder the children of \` \`.** pptxgenjs writes \` \` right after \` \` and points both masters at one theme part. PowerPoint reads that happily — move the element and the same deck becomes unopenable.
+- **Icons:** render \`react-icons\` to SVG (\`ReactDOMServer.renderToStaticMarkup\`), rasterize with \`sharp\` at ≥256px, and insert via \`addImage({ data: "image/png;base64," + buf.toString("base64") })\` — the \`image/png;base64,\` prefix is required (\`react-icons\`, \`react\`, \`react-dom\`, and \`sharp\` are preinstalled — \`npm install react-icons react react-dom sharp\` only if a require fails).
+- **\`defineSlideMaster()\` creates a slide *layout*, not a master** — one \`slideLayoutN.xml\` per call, under a single master you cannot change. Call them layouts when talking to the user.
+- **\`pres.company\` and a \`defineSlideMaster()\` \`title\` are written into the XML unescaped** — an \`&\` in either (\`"Harrow & Sons"\`) leaves \`docProps/app.xml\` or the layout unparseable, and \`validate.py\` fails. Write \`&\` there, and in the matching \`masterName\`. \`title\`, \`subject\`, \`author\`, section titles, \`objectName\`, notes and slide text are escaped for you.
+
+### Structured decks
+
+A deck built on a theme, layouts, placeholders and sections can be restyled in one place and edited in PowerPoint without fighting it. Build every new deck this way unless the user asks for a quick throwaway.
+
+1. **Theme first:** \`const THEME = { name, headFontFace, bodyFontFace, colors: { dk1, lt1, dk2, lt2, accent1 … accent6, hlink, folHlink } }\`, colors in hex. \`pres.theme\` takes the two fonts and nothing else. Name no font after that — titles get the heading font, other text the body font — except on chart text, which is hard-coded Arial: give its \`*FontFace\` options \`"+mn-lt"\` (theme body font; \`"+mj-lt"\` is the heading font).
+2. **\`const C = pres.SchemeColor\` for every color** — \`C.text1\`/\`C.text2\` are \`dk1\`/\`dk2\`, \`C.background1\`/\`C.background2\` are \`lt1\`/\`lt2\`. These take hex only, read from \`THEME\`: \`valGridLine.color\`, \`catGridLine.color\`, \`shadow.color\`, and on a one-series bar chart \`invertedColors\` or more than one \`chartColors\`. A scheme color there is written as \` \` without complaint, and being hex, these will not follow a later change of theme.
+3. **Sections:** \`pres.addSection({ title })\` just before that section's first slide, then \`sectionTitle\` on every \`addSlide\`. A slide without one — or, when sections are all declared up front, a table's auto-paged continuation slides — lands in a stray "Default-N" section.
+4. **One layout per slide frame** (\`defineSlideMaster()\`): title, section divider, title only, chart + commentary, table; dark and light variants if the design alternates. Text regions are named placeholders carrying position, size, weight and \`color\` — chart, image and table placeholders need a \`color\` too, or prompt text and arrays of runs come out hard-coded \`000000\`. Footer text, logo and \`slideNumber\` go on the layout, never on a slide.
+5. **Fill by name:** \`addSlide({ masterName, sectionTitle })\`, then \`addText("…", { placeholder: "title" })\` with no position, size or color — the placeholder's own options win, and anything it doesn't set (italic, \`align\`, \`fontFace\`) still applies; style one run with \`[{ text, options }]\`. A misspelt \`placeholder\` or \`masterName\` fails silently (a stray text box at 0,0; the blank layout). Only \`title\`, \`body\` and \`chart\` placeholders fill by name alone: \`addImage({ placeholder })\` takes the placeholder's x and y but not its size (a 1" × 1" picture) — pass \`w\`/\`h\` too. \`addTable({ placeholder })\` takes its x and y only — always pass \`w\`; when it auto-pages it ignores the placeholder and runs off the slide, so also pass \`x\`, \`y\` and \`autoPageSlideStartY\` (same as \`y\`, or continuation pages are laid out from the top margin), give the layout a \`margin\` whose bottom clears the footer, and fill the continuation slides' titles through \`slide.newAutoPagedSlides\`.
+6. **A layout is the frame, not the "layout" Design Ideas means.** Cards, icons, stat callouts and images are still composed slide by slide on top of it, in scheme colors, each with an \`objectName\` — every Design Idea applies, and most content slides sit on the title-only layout.
+7. **Write, then apply the theme:** \`await pres.writeFile({ fileName: "deck.pptx" })\`, then \`await applyTheme("deck.pptx", THEME)\`. pptxgenjs cannot write theme colors: until this runs, scheme colors resolve to Office's stock palette. It throws, changing nothing, on a scheme color in a hex-only option — fix what it names and rebuild.
+
+## Editing existing decks and templates
+
+Pick layouts first: \`python scripts/thumbnail.py template.pptx template-thumbs\` writes a labeled grid of every slide and prints the file(s) it created — \`template-thumbs.jpg\`, split into \`template-thumbs-N.jpg\` past 12 slides. **Always pass that second argument, named after the deck.** It defaults to \`thumbnails\`, so two decks thumbnailed in one directory silently overwrite each other's grids — the first deck's are simply gone (template analysis only — visual QA needs the full-resolution renders from [Converting to Images](#converting-to-images); it only accepts \`.pptx\`, so copy a \`.potx\` to a \`.pptx\` name first). Use it with \`slide_text.py\` to map each content section onto a template slide, and vary the layouts — don't put every section on the same title-and-bullets slide.
+
+\`\`\`bash
+python3 -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall('unpacked')" deck.pptx
+python scripts/add_slide.py unpacked/ slide2.xml --after slide2.xml # duplicate a slide (or slideLayoutN.xml); prints the new slide's path
+# reorder / delete slides = edit in ppt/presentation.xml
+python scripts/clean.py unpacked/ # after deletions: removes orphaned slides, media, rels
+# edit slide content in ppt/slides/slideN.xml
+(cd unpacked && rm -f ../out.pptx && zip -XrDy ../out.pptx .) # zip from INSIDE the dir; rm first or deleted parts survive
+python scripts/office/validate.py out.pptx --original deck.pptx
+\`\`\`
+
+- **Do all structural work — add, delete, reorder — before editing any slide's content.** \`add_slide.py\` copies a slide file verbatim, so duplicating after you edit clones the edited content; and \`clean.py\` deletes any slide missing from \` \`, including one you just wrote.
+- **Never copy a slide file by hand** — \`add_slide.py\` does every registration a new slide needs and reports what it made (\`Created ppt/slides/slide17.xml from slide2.xml\`). It also works directly on a file: \`add_slide.py deck.pptx slide2.xml -o out.pptx\` — **pass \`-o\`, or it rewrites the input deck in place.** A duplicated slide still *references* its source's chart/SmartArt/embedded-object parts rather than cloning them, so editing one slide's chart changes the other's.
+- **If you use \`python-pptx\`**, three things it won't do: duplicate a slide (its only entry point is \`add_slide(layout)\`), preserve formatting through \`text_frame.text = "..."\` (that collapses the paragraph to a single unstyled run — assign \`run.text\` instead), or read the SVG/EMF most template art uses (\`add_picture\` raises \`UnidentifiedImageError\`).
+- Legacy \`.ppt\` must be converted first: \`python scripts/office/soffice.py --headless --convert-to pptx file.ppt\`. \`.potx\` templates unpack and pack identically — keep the \`.potx\` extension on the output.
+- To reuse a template icon or image, duplicate a slide or layout that already contains it.
+
+When filling in a template:
+
+- If you script an XML transform, parse with \`defusedxml.minidom\` — round-tripping OOXML through \`xml.etree.ElementTree\` rewrites namespace prefixes and corrupts the deck.
+- **Template slots ≠ source items.** If the template shows 4 team members and you have 3, delete the 4th member's entire group (image + text boxes), not just its text — then check for orphaned visuals in QA.
+- One \` \` per list item — never concatenate items into a single paragraph. Copy the sibling \` \` to preserve spacing, and put \`b="1"\` on the \` \` of titles, section headers, and inline labels (\`Status:\`, \`Owner:\`).
+- Let bullets inherit from the layout; only add \` \`, \` \` (numbered), or \` \` to override — never a literal \`•\` in the text.
+- Text with leading or trailing spaces needs \`xml:space="preserve"\` on its \` \`.
+
+## Deck content and flow
+
+- **One message per slide.** A deck goes theme by theme, message by message.
+- **A common structure is the pyramid:** the main message up front, an executive summary that previews the sections, the sections themselves, then a conclusion, usually with next steps that act on the findings.
+- **Match the structure to the size of the deck.** A short deck might not need an introduction and a conclusion; a long deck might need dividers between topics.
+- **Build toward what the deck is for:** a decision, consensus, a celebration, resolving a disagreement, or opening a discussion.
+- **Build for how it will be used.** A live deck gets narration and possibly discussion; a pre-read has to carry the whole narrative itself. An executive audience in a live meeting needs few words and highly visual slides. Detailed, word-heavy slides are sometimes right for subject-matter experts or for a deck read offline. Analytical reports lean on charts and tables.
+- **Size a live deck to the talk:** about 1.5 to 2 minutes per slide, with time left for questions if there will be any.
+
+## Design Ideas
+
+**Don't create boring slides.** Plain bullets on a white background won't impress anyone. Consider ideas from this list for each slide.
+
+### Before Starting
+
+- **Pick a bold, content-informed color palette**: The palette should feel designed for THIS topic. If swapping your colors into a completely different presentation would still "work," you haven't made specific enough choices.
+- **Dominance over equality**: One color should dominate (60-70% visual weight), with 1-2 supporting tones and one sharp accent. Never give all colors equal weight.
+- **Dark/light contrast**: Dark backgrounds for title + conclusion slides, light for content ("sandwich" structure). Or commit to dark throughout for a premium feel.
+- **Commit to a visual motif**: Pick ONE distinctive element and repeat it — rounded image frames, icons in colored circles. Carry it across every slide. **Do not use a color bar or accent stripe as your motif** (see Avoid list).
+
+### Color Palettes
+
+Choose colors that match your topic — don't default to generic blue. Use these palettes as inspiration:
+
+| Theme | Primary | Secondary | Accent |
+|-------|---------|-----------|--------|
+| **Midnight Executive** | \`1E2761\` (navy) | \`CADCFC\` (ice blue) | \`FFFFFF\` (white) |
+| **Forest & Moss** | \`2C5F2D\` (forest) | \`97BC62\` (moss) | \`F5F5F5\` (cream) |
+| **Coral Energy** | \`F96167\` (coral) | \`F9E795\` (gold) | \`2F3C7E\` (navy) |
+| **Warm Terracotta** | \`B85042\` (terracotta) | \`E7E8D1\` (sand) | \`A7BEAE\` (sage) |
+| **Ocean Gradient** | \`065A82\` (deep blue) | \`1C7293\` (teal) | \`21295C\` (midnight) |
+| **Charcoal Minimal** | \`36454F\` (charcoal) | \`F2F2F2\` (off-white) | \`212121\` (black) |
+| **Teal Trust** | \`028090\` (teal) | \`00A896\` (seafoam) | \`02C39A\` (mint) |
+| **Berry & Cream** | \`6D2E46\` (berry) | \`A26769\` (dusty rose) | \`ECE2D0\` (cream) |
+| **Sage Calm** | \`84B59F\` (sage) | \`69A297\` (eucalyptus) | \`50808E\` (slate) |
+| **Cherry Bold** | \`990011\` (cherry) | \`FCF6F5\` (off-white) | \`2F3C7E\` (navy) |
+
+### For Each Slide
+
+**Every slide needs a visual element** — image, chart, icon, or shape. Text-only slides are forgettable.
+
+**Layout options:**
+- Two-column (text left, illustration on right)
+- Icon + text rows (icon in colored circle, bold header, description below)
+- 2x2 or 2x3 grid (image on one side, grid of content blocks on other)
+- Half-bleed image (full left or right side) with content overlay
+
+**Data display:**
+- Large stat callouts (big numbers 60-72pt with small labels below)
+- Comparison columns (before/after, pros/cons, side-by-side options)
+- Timeline or process flow (numbered steps, arrows)
+
+**Visual polish:**
+- Icons in small colored circles next to section headers
+- Italic accent text for key stats or taglines
+
+### Typography
+
+**Font names you write into the .pptx are rendered by the user's PowerPoint, not by this environment.** Your visual QA renders via LibreOffice, which substitutes fonts it doesn't have — and for some fonts the substitute has different widths, so your QA preview can show text overflow (or fit) that the real deck won't have. To keep your QA trustworthy:
+
+- **Safe fonts** (render true-to-width in QA *and* ship with Office): **Arial, Calibri, Cambria, Times New Roman, Courier New, Bookman Old Style, Century Schoolbook**. Use these for body text and anything where fit matters.
+- **Headers with personality at zero QA risk**: pair a safe-list serif header (Cambria, Bookman Old Style, Century Schoolbook) with a safe-list sans body (Calibri or Arial). You get visual contrast without giving up reliable overflow checks.
+- **If the user asks for a font outside the safe list** (e.g. Georgia or Trebuchet MS): use it where the user asked, but size those containers with extra slack (~10%) and don't trust QA text-fit on those elements — the preview of that font is approximate. If the user hasn't specified, prefer safe-list fonts for body text.
+- **QA-unreliable fonts** (substitute has different widths — overflow checks can be wrong): Georgia, Trebuchet MS, Impact, Arial Black, Garamond, Consolas, Palatino Linotype. Calibri Light substitution varies by environment; treat as QA-unreliable. Fine for titles/accents with slack; don't trust QA text-fit on these.
+- **Never default to Aptos** — Office's post-2023 default has no metric-compatible substitute here *and* is missing from older Office installs, so it's unreliable on both ends.
+
+| Element | Size |
+|---------|------|
+| Slide title | 36-44pt bold |
+| Section header | 20-24pt bold |
+| Body text | 14-16pt |
+| Captions | 10-12pt muted |
+
+### Spacing
+
+- 0.5" minimum margins
+- 0.3-0.5" between content blocks
+- Leave breathing room—don't fill every inch
+
+### Avoid (Common Mistakes)
+
+- **Don't repeat the same layout** — vary columns, cards, and callouts across slides
+- **Don't end a slide title with a period**
+- **Don't let titles drift between slides of the same type** — content slides with the title at the top put it at the same position, font, size, and alignment on every slide; a different slide type (a section divider with the title mid-slide) can place it differently
+- **Don't change how chart labels look from chart to chart** — axis and data labels use the same color, font, and size on every chart in the deck; vary one only where a chart needs it (a second axis, a highlighted series, a label sitting on a dark bar)
+- **Don't center body text** — left-align paragraphs and lists; center only titles
+- **Don't skimp on size contrast** — titles need 36pt+ to stand out from 14-16pt body
+- **Don't default to blue** — pick colors that reflect the specific topic
+- **Don't mix spacing randomly** — choose 0.3" or 0.5" gaps and use consistently
+- **Don't style one slide and leave the rest plain** — commit fully or keep it simple throughout
+- **Don't create text-only slides** — add images, icons, charts, or visual elements; avoid plain title + bullets
+- **Don't forget text box padding** — when aligning lines or shapes with text edges, set \`margin: 0\` on the text box or offset the shape to account for padding
+- **Don't use low-contrast elements** — icons AND text need strong contrast against the background; avoid light text on light backgrounds or dark text on dark backgrounds
+- **NEVER use accent lines under titles** — these are a hallmark of AI-generated slides; use whitespace or background color instead
+- **NEVER add decorative color bars or accent stripes** — this includes: header/footer bars spanning the slide width, vertical sidebar stripes down one edge of the slide, thin accent stripes along one edge of a card or content block, and "single-side borders" on rectangles. These read as AI-generated filler. If you want to set a card apart, use a subtle background tint, a drop shadow, or an icon — not an edge stripe.
+- **Don't default to cream/beige backgrounds** — when no background is specified, use white (\`FFFFFF\`) or the user's brand palette; avoid warm-neutral defaults like \`F5F5DC\`, \`FAF0E6\`, \`FAEBD7\`, \`FFF8E1\`
+- **Don't ship text that overflows its shape** — if text doesn't fit, reduce font size, split across slides, or enlarge the container; never leave content cut off or spilling past bounds. **Don't shrink below the sizes in the Typography table** (body text 14pt, captions 10pt) in a deck you create — once you reach that floor, cut words, enlarge the container, or split the slide instead; when editing an existing deck or template, match its sizes
+
+## QA (Required)
+
+Your first render usually has a few real issues — overlaps, overflow, misalignment. Find and fix those, re-render only the slides you changed, and stop.
+
+### Content QA (required)
+
+\`\`\`bash
+python scripts/slide_text.py output.pptx
+\`\`\`
+
+Check for missing content, typos, wrong order.
+
+**When using templates, check for leftover placeholder text:**
+
+\`\`\`bash
+python scripts/slide_text.py output.pptx | grep -iE "\bx{3,}\b|lorem|ipsum|\bTODO|\[insert|this.*(page|slide).*layout"
+\`\`\`
+
+If grep returns results, fix them before declaring success.
+
+### File QA (required)
+
+\`\`\`bash
+python scripts/office/validate.py output.pptx # built from scratch
+python scripts/office/validate.py output.pptx --original src.pptx # built from a template
+\`\`\`
+
+**If the deck came from a template, always pass \`--original\`.** A template may itself
+contain parts the XSD rejects, so a bare run can report failures you never caused — and
+a genuine regression can hide among them. \`--original\` baselines
+the schema and slide checks against the template, suppressing errors it already had.
+The structural checks — relationships, content types, charts — ignore \`--original\` and
+report template-inherited problems either way, so read those on their own merits.
+
+pptxgenjs emits chart XML PowerPoint refuses to open, and every other tool
+accepts: python-pptx opens those decks, LibreOffice renders them, the XSD
+passes them. Every failure names its fix. Fix it in the generator and rebuild.
+
+**A pass is not proof of a valid file:** \`validate.py\` does not catch everything PowerPoint repairs (a chart element repeated past its limit passes); when you delete an animated shape from a template slide, delete the slide's \` \` element too (its animations go with it), or PowerPoint offers to repair the deck.
+
+### Visual QA (required)
+
+Convert the slides to images (see [Converting to Images](#converting-to-images)) and inspect every one. After staring at the generating code you tend to see what you expect rather than what rendered, so look at the images fresh (a subagent works well for this if you have one). User-visible defects to look for:
+
+- **Text overflow or text cut off at a box or slide boundary — check this first.** It is the most common defect and always user-visible. (For a font the previewer renders unreliably per Typography, the preview is approximate: trust the ~10% slack you left, not its apparent fit.)
+- Overlapping elements (text through shapes, lines through words, stacked elements)
+- Source citations or footers colliding with content above
+- Elements too close (< 0.3" gaps) or cards/sections nearly touching
+- Uneven gaps (large empty area in one place, cramped in another)
+- Insufficient margin from slide edges (< 0.5")
+- Columns or similar elements not aligned consistently
+- Low-contrast text (e.g., light gray text on cream-colored background)
+- Template decoration mispositioned after text replacement — e.g., a title underline positioned for one line, but the replaced title wrapped to two
+- Low-contrast icons (e.g., dark icons on dark backgrounds without a contrasting circle)
+- Text boxes too narrow causing excessive wrapping
+- Titles at different heights, or chart labels that look different from chart to chart, across slides of the same type — compare slides with each other, not only each slide with itself
+- A word or number broken across two lines — a word split mid-word, or a figure separated from its unit ("26" on one line, "M" on the next)
+- Leftover placeholder content
+
+## Converting to Images
+
+Convert presentations to individual slide images for visual inspection:
+
+\`\`\`bash
+python scripts/office/soffice.py --headless --convert-to pdf output.pptx
+rm -f slide-*.jpg
+pdftoppm -jpeg -r 150 output.pdf slide
+ls -1 "$PWD"/slide-*.jpg
+\`\`\`
+
+**Pass the absolute paths printed above directly to the view tool.** The \`rm\` clears stale images from prior runs. \`pdftoppm\` zero-pads based on page count: \`slide-1.jpg\` for decks under 10 pages, \`slide-01.jpg\` for 10-99, \`slide-001.jpg\` for 100+.
+
+**After fixes, rerun all four commands above** — the PDF must be regenerated from the edited \`.pptx\` before \`pdftoppm\` can reflect your changes.
+
+## Dependencies
+
+\`pptxgenjs\` (npm, preinstalled — install only if \`require('pptxgenjs')\` fails) · \`python-pptx\`, \`Pillow\`, \`defusedxml\`, \`lxml\` (pip — slide_text, thumbnail, clean, validate) · LibreOffice (\`soffice\`, auto-configured for sandboxed environments via \`scripts/office/soffice.py\`) · \`pdftoppm\` (Poppler)
+
+########## Superpowers — verification-before-completion (obra/superpowers, full) ##########
+
+---
+name: verification-before-completion
+description: Use when about to claim work is complete, fixed, or passing, before committing or creating PRs - requires running verification commands and confirming output before making any success claims; evidence before assertions always
+---
+
+# Verification Before Completion
+
+## Overview
+
+**Core principle:** Evidence before claims, always.
+
+**Violating the letter of this rule is violating the spirit of this rule.**
+
+## The Iron Law
+
+\`\`\`
+NO COMPLETION CLAIMS WITHOUT FRESH VERIFICATION EVIDENCE
+\`\`\`
+
+If you haven't run the verification command in this message, you cannot claim it passes.
+
+## The Gate Function
+
+\`\`\`
+BEFORE claiming any status or expressing satisfaction:
+
+1. IDENTIFY: What command proves this claim?
+2. RUN: Execute the FULL command (fresh, complete)
+3. READ: Full output, check exit code, count failures
+4. VERIFY: Does output confirm the claim?
+ - If NO: State actual status with evidence
+ - If YES: State claim WITH evidence
+5. ONLY THEN: Make the claim
+
+Skip any step = lying, not verifying
+\`\`\`
+
+## Common Failures
+
+| Claim | Requires | Not Sufficient |
+|-------|----------|----------------|
+| Tests pass | Test command output: 0 failures | Previous run, "should pass" |
+| Linter clean | Linter output: 0 errors | Partial check, extrapolation |
+| Build succeeds | Build command: exit 0 | Linter passing, logs look good |
+| Bug fixed | Test original symptom: passes | Code changed, assumed fixed |
+| Regression test works | Red-green cycle verified | Test passes once |
+| Agent completed | VCS diff shows changes | Agent reports "success" |
+| Requirements met | Line-by-line checklist | Tests passing |
+
+## Red Flags - STOP
+
+- Using "should", "probably", "seems to"
+- Expressing satisfaction before verification ("Great!", "Perfect!", "Done!", etc.)
+- About to commit/push/PR without verification
+- Trusting agent success reports
+- Relying on partial verification
+- Thinking "just this once"
+- Tired and wanting work over
+- **ANY wording implying success without having run verification**
+
+## Rationalization Prevention
+
+| Excuse | Reality |
+|--------|---------|
+| "Should work now" | RUN the verification |
+| "I'm confident" | Confidence ≠ evidence |
+| "Just this once" | No exceptions |
+| "Linter passed" | Linter ≠ compiler |
+| "Agent said success" | Verify independently |
+| "I'm tired" | Exhaustion ≠ excuse |
+| "Partial check is enough" | Partial proves nothing |
+| "Different words so rule doesn't apply" | Spirit over letter |
+
+## Key Patterns
+
+**Tests:**
+\`\`\`
+✅ [Run test command] [See: 34/34 pass] "All tests pass"
+❌ "Should pass now" / "Looks correct"
+\`\`\`
+
+**Regression tests (TDD Red-Green):**
+\`\`\`
+✅ Write → Run (pass) → Revert fix → Run (MUST FAIL) → Restore → Run (pass)
+❌ "I've written a regression test" (without red-green verification)
+\`\`\`
+
+**Build:**
+\`\`\`
+✅ [Run build] [See: exit 0] "Build passes"
+❌ "Linter passed" (linter doesn't check compilation)
+\`\`\`
+
+**Requirements:**
+\`\`\`
+✅ Re-read plan → Create checklist → Verify each → Report gaps or completion
+❌ "Tests pass, phase complete"
+\`\`\`
+
+**Agent delegation:**
+\`\`\`
+✅ Agent reports success → Check VCS diff → Verify changes → Report actual state
+❌ Trust agent report
+\`\`\`
+
+## When To Apply
+
+**ALWAYS before:**
+- ANY variation of success/completion claims
+- ANY expression of satisfaction
+- ANY positive statement about work state
+- Committing, PR creation, task completion
+- Moving to next task
+- Delegating to agents
+
+**Rule applies to:**
+- Exact phrases
+- Paraphrases and synonyms
+- Implications of success
+- ANY communication suggesting completion/correctness
+
+########## Trail of Bits — fp-check (trailofbits/skills, full) ##########
+
+---
+name: fp-check
+description: "Systematically verifies suspected security bugs to eliminate false positives, producing a TRUE POSITIVE or FALSE POSITIVE verdict with documented evidence for each. Use when asked whether a specific finding is real, exploitable, or a false positive, or to verify or validate a suspected vulnerability — not for hunting or discovering new bugs."
+allowed-tools: Read Grep Glob LSP Bash Task Write Edit AskUserQuestion TaskCreate TaskUpdate TaskList TaskGet
+---
+
+# False Positive Check
+
+## When to Use
+
+- "Is this bug real?" or "is this a true positive?"
+- "Is this a false positive?" or "verify this finding"
+- "Check if this vulnerability is exploitable"
+- Any request to verify or validate a specific suspected bug
+
+## When NOT to Use
+
+- Finding or hunting for bugs ("find bugs", "security analysis", "audit code")
+- General code review for style, performance, or maintainability
+- Feature development, refactoring, or non-security tasks
+- When the user explicitly asks for a quick scan without verification
+
+## Rationalizations to Reject
+
+If you catch yourself thinking any of these, STOP.
+
+| Rationalization | Why It's Wrong | Required Action |
+|---|---|---|
+| "Rapid analysis of remaining bugs" | Every bug gets full verification | Return to task list, verify next bug through all phases |
+| "This pattern looks dangerous, so it's a vulnerability" | Pattern recognition is not analysis | Complete data flow tracing before any conclusion |
+| "Skipping full verification for efficiency" | No partial analysis allowed | Execute all steps per the chosen verification path |
+| "The code looks unsafe, reporting without tracing data flow" | Unsafe-looking code may have upstream validation | Trace the complete path from source to sink |
+| "Similar code was vulnerable elsewhere" | Each context has different validation, callers, and protections | Verify this specific instance independently |
+| "This is clearly critical" | LLMs are biased toward seeing bugs and overrating severity | Complete devil's advocate review; prove it with evidence |
+
+---
+
+## Step 0: Understand the Claim and Context
+
+Before any analysis, restate the bug in your own words. If you cannot do this clearly, ask the user for clarification. Half of false positives collapse at this step — the claim doesn't make coherent sense when restated precisely.
+
+Document:
+
+- **What is the exact vulnerability claim?** (e.g., "heap buffer overflow in \`parse_header()\` when \`content_length\` exceeds 4096")
+- **What is the alleged root cause?** (e.g., "missing bounds check before \`memcpy\` at line 142")
+- **What is the supposed trigger?** (e.g., "attacker sends HTTP request with oversized Content-Length header")
+- **What is the claimed impact?** (e.g., "remote code execution via controlled heap corruption")
+- **What is the threat model?** What privilege level does this code run at? Is it sandboxed? What can the attacker already do before triggering this bug? (e.g., "unauthenticated remote attacker vs privileged local user"; "runs inside Chrome renderer sandbox" vs "runs as root with no sandbox")
+- **What is the bug class?** Classify the bug and consult [bug-class-verification.md]({baseDir}/references/bug-class-verification.md) for class-specific verification requirements that supplement the generic phases below.
+- **Execution context**: When and how is this code path reached during normal execution?
+- **Caller analysis**: What functions call this code and what input constraints do they impose?
+- **Architectural context**: Is this part of a larger security system with multiple protection layers?
+- **Historical context**: Any recent changes, known issues, or previous security reviews of this code area?
+
+## Route: Standard vs Deep Verification
+
+After Step 0, choose a verification path.
+
+### Standard Verification
+
+Use when ALL of these hold:
+
+- Clear, specific vulnerability claim (not vague or ambiguous)
+- Single component — no cross-component interaction in the bug path
+- Well-understood bug class (buffer overflow, SQL injection, XSS, integer overflow, etc.)
+- No concurrency or async involved in the trigger
+- Straightforward data flow from source to sink
+
+Follow [standard-verification.md]({baseDir}/references/standard-verification.md). No task tracking — work through the linear checklist sequentially, documenting findings inline.
+
+### Deep Verification
+
+Use when ANY of these hold:
+
+- Ambiguous claim that could be interpreted multiple ways
+- Cross-component bug path (data flows through 3+ modules or services)
+- Race conditions, TOCTOU, or concurrency in the trigger mechanism
+- Logic bugs without a clear spec to verify against
+- Standard verification was inconclusive or escalated
+- User explicitly requests full verification
+
+Follow [deep-verification.md]({baseDir}/references/deep-verification.md). Track each phase as a task with explicit dependencies, and execute the phases using the plugin's analysis agents.
+
+### Default
+
+Start with standard. Standard verification has two built-in escalation checkpoints that route to deep when complexity exceeds the linear checklist.
+
+## Batch Triage
+
+When verifying multiple bugs at once:
+
+1. Run Step 0 for all bugs first — restating each claim often collapses obvious false positives immediately
+2. Route each bug independently (some may be standard, others deep)
+3. Process all standard-routed bugs first, then deep-routed bugs
+4. After all bugs are verified, check for **exploit chains** — findings that individually failed gate review may combine to form a viable attack
+
+## Final Summary
+
+After processing ALL suspected bugs, provide:
+
+1. **Counts**: X TRUE POSITIVES, Y FALSE POSITIVES
+2. **TRUE POSITIVE list**: Each with brief vulnerability description
+3. **FALSE POSITIVE list**: Each with brief reason for rejection
+
+## References
+
+- [Standard Verification]({baseDir}/references/standard-verification.md) — Linear single-pass checklist for straightforward bugs
+- [Deep Verification]({baseDir}/references/deep-verification.md) — Full task-based orchestration for complex bugs
+- [Gate Reviews]({baseDir}/references/gate-reviews.md) — Six mandatory gates and verdict format
+- [Bug-Class Verification]({baseDir}/references/bug-class-verification.md) — Class-specific verification requirements for memory corruption, logic bugs, race conditions, integer issues, crypto, injection, info disclosure, DoS, and deserialization
+- [False Positive Patterns]({baseDir}/references/false-positive-patterns.md) — 13-item checklist and red flags for common false positive patterns
+- [Evidence Templates]({baseDir}/references/evidence-templates.md) — Documentation templates for data flow, mathematical proofs, attacker control, and devil's advocate reviews
+
+########## Trail of Bits — c-review (trailofbits/skills, full) ##########
+
+---
+name: c-review
+description: Performs comprehensive C/C++ security review for memory corruption, integer overflows, race conditions, and platform-specific vulnerabilities. Use when auditing native C/C++ applications, reviewing daemons or services for memory safety, or hunting integer overflow / use-after-free / race conditions in userspace code.
+allowed-tools: Workflow AskUserQuestion Bash Read
+---
+
+# C/C++ Security Review
+
+Resolve four parameters, make one \`Workflow\` call, return the report. The workflow owns
+concurrency, retries and result collection.
+
+**Use for:** native C/C++ userspace — memory safety, integer overflow, races, type
+confusion, Linux/macOS daemons, Windows services.
+
+**Not for:** kernel drivers or modules; managed languages (Java, C#, Python, Go, Rust);
+embedded or bare-metal code with no libc.
+
+## Phase 0 — Parameters
+
+Parse any free text on the invocation line (\`flamenco only\`, \`high severity only\`, \`use
+haiku\`) and pre-fill what it implies. Then make **one** \`AskUserQuestion\` call for
+whatever is still unresolved. Never silently default a required parameter.
+
+| Parameter | Values | Inferring it from the invocation |
+|---|---|---|
+| \`threat_model\` | \`REMOTE\` / \`LOCAL_UNPRIVILEGED\` / \`BOTH\` | "remote", "network", "attacker" → \`REMOTE\`; "local", "unprivileged" → \`LOCAL_UNPRIVILEGED\`; otherwise ask |
+| \`worker_model\` | \`haiku\` / \`sonnet\` / \`opus\` / \`inherit\` | An explicit model name. Otherwise ask. \`inherit\` uses the session model |
+| \`severity_filter\` | \`all\` / \`medium\` / \`high\` | "all", "every", "noisy" → \`all\`; "medium and above" → \`medium\`; "high only" → \`high\`; otherwise ask |
+| \`scope_subpath\` | repo-relative directory, optional | "X only", "just audit X/" → the matching subdirectory, fuzzy-matched against top-level dirs. Absent → \`.\`. Ambiguous → ask |
+
+Two scopes stay separate for the whole run:
+
+- **\`finding_scope_root\`** = \`scope_subpath\` (default \`.\`) — a finding must live inside
+ it, and it is the tree the unit list is generated from.
+- **\`context_roots\`** = \`.\` — read freely to establish callers, build flags and
+ reachability. Narrow it to \`finding_scope_root\` only if the user explicitly forbids
+ wider reading, and say that reachability confidence drops when you do.
+
+## Phase 1 — Resolve paths
+
+Resolve this plugin's directory from this SKILL.md's installed location to an absolute
+\`plugin_root\`: it holds [\`workflows/c-review.js\`](../../workflows/c-review.js),
+[\`agents/c-review-worker.md\`](../../agents/c-review-worker.md), and
+[\`scripts/assemble_findings.py\`](../../scripts/assemble_findings.py). Print that path; stop if
+any is missing. Do not search caches or the audited repository for another plugin copy.
+
+\`\`\`bash
+# The workflow cannot call Date.now(), so the timestamp is made here.
+output_dir="$(pwd)/.c-review-results/$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$output_dir"; echo "$output_dir"
+
+# A Workflow script has no filesystem APIs, and \`assemble_findings.py\` resolves \`--scope\`
+# against ITS OWN cwd. Resolve it once here and pass BOTH spellings, or the workflow strips
+# \`src/\` from a finding's path while the assembler strips \`/repo/src/\`, and the two disagree
+# about which findings are duplicates of each other.
+scope_abs="$(cd "${scope_subpath:-.}" && pwd)" || echo "scope_subpath does not exist"
+echo "$scope_abs"
+\`\`\`
+
+\`uv\` must be on PATH: Detect runs the unit enumerator and Assemble runs
+\`assemble_findings.py\`. If \`uv\` is missing, say so and stop — the whole review is
+partitioned from that unit list.
+
+## Phase 2 — Run the workflow
+
+Invoking this skill **is** the opt-in to multi-agent orchestration — call \`Workflow\`
+without asking again. A review of a real codebase also runs past any default workflow
+size guideline; that guideline is advisory and this is the case it exempts. Do not
+shrink the fan-out to fit it, and do not substitute hand-spawned \`Agent\` calls.
+
+One \`Workflow\` call. \`scriptPath\` takes the absolute path resolved in Phase 1; \`args\`
+must be a real JSON object, not a JSON-encoded string.
+
+\`\`\`
+Workflow({
+ scriptPath: "<plugin_root>/workflows/c-review.js",
+ args: {
+ outputDir: "<output_dir>",
+ pluginRoot: "<plugin_root>",
+ threatModel: "REMOTE",
+ severityFilter: "all",
+ findingScopeRoot: "expat/lib",
+ findingScopeRootAbs: "/abs/path/to/repo/expat/lib",
+ contextRoots: ".",
+ workerModel: "sonnet"
+ }
+})
+\`\`\`
+
+\`findingScopeRootAbs\` is the \`scope_abs\` from Phase 1 and is not optional in practice:
+omitted, the workflow tells the assembler no absolute root is known and a finding filed as
+\`/repo/expat/lib/xmlparse.c\` stops merging with the same bug filed as \`xmlparse.c\`.
+
+Six further arguments are optional. Omitted, each takes its default; passed with the
+wrong TYPE, the workflow throws with the field name rather than defaulting. Pass them
+only when the user asks or when running an evaluation:
+
+| Argument | Default | What it is for |
+|---|---|---|
+| \`maxUnitLines\` | \`150\` | Cap on a review unit; a larger function is split at syntactic seams. Raising it reintroduces the saturation the cap prevents |
+| \`linesPerAgent\` | \`1500\` | Source lines per review agent. **A no-op on a small tree** — \`--agent-min\` (default 4) floors the derived count, so two very different values can produce identical assignments. Use \`reviewAgents\` to pin the fan-out |
+| \`reviewAgents\` | derived | Pins the review fan-out, subject to the same floor as the derived count: both are clamped to 4–14, and an explicit value above 14 raises the cap to itself. A value below 4 is raised to 4, and a trailing slice too small to be worth an agent is folded into its neighbour, so the final count can come out one lower than asked |
+| \`invariantAudit\` | \`false\` | Adds the shared-state invariant audit to the sweep. A whole extra agent; turn it on for state-machine-heavy targets |
+| \`exclude\` | \`[]\` | Array of globs or substrings the unit enumerator skips (each becomes a repeated \`--exclude\`). Use when enumeration aborts naming a path it cannot own — a symlink resolving outside the scope root, an unreadable directory — and the excluded paths land in the enumerator's totals as a visible coverage hole, not silence |
+| \`benchmarkMode\` | \`false\` | **Eval-only.** Adds an external-source declaration to reviewer prompts and two schema fields. Changes no finding; leave it off for a real audit |
+
+The workflow validates its own arguments and throws with a named field if one is
+missing. It runs five phases:
+
+| Phase | Agents | What it does |
+|---|---|---|
+| Detect | 1 | Runs \`enumerate_units.py\` for the unit list; platform flags **from actual API usage**; shared-state structs; per bug class, whether any candidate site exists |
+| Review | 4–14 | One agent per contiguous slice of the unit list. Each returns findings **with severity** and a ledger row per (unit × question) |
+| Sweep | 0–2 | The class axis: one agent over every bug class with no entry anywhere that Detect did not rule out. None, and the phase is skipped. Plus the struct-field audit when \`invariantAudit: true\` |
+| Dedup | 0–1 | Only for collisions the assembler cannot merge deterministically. Usually skipped |
+| Assemble | 1 | Runs \`assemble_findings.py\`: ledger gate, deterministic merges, \`findings.json\`, \`REPORT.md\`, \`REPORT.sarif\` |
+
+**Around 8–10 agents on a mid-size target.**
+
+## Phase 3 — Return the report
+
+\`Read <output_dir>/REPORT.md\` and return it.
+
+**Say once, plainly, next to the findings: no false-positive review ran.** Every
+severity is the reviewer's own (\`severity_source: "reviewer"\`), \`judgeRan\` is always
+\`false\`, and nothing rejected anything. Expect some of what you are shown to be wrong or
+out of scope — say so rather than presenting the list as adjudicated, and do not filter
+it yourself.
+
+Then surface, prominently and separately from the findings, anything in the workflow
+result that means the run was partial:
+
+| Field | Meaning and what to do |
+|---|---|
+| \`artifactsWritten: false\` | \`REPORT.md\` and \`REPORT.sarif\` are missing; the part files under \`parts/\` are intact. Re-assemble by hand (below) — never reconstruct from the tool result |
+| \`artifactsWritten: null\` | The assemble agent returned nothing, so whether the artifacts exist is **unknown** — the command may have completed and only its structured answer failed. List the output directory before doing anything else |
+| \`gateAccepted: false\` with artifacts written | The failure that looks like success. Artifacts are complete; the **coverage gate** could not run or rejected the ledger, so the review is assembled and unverified. Do **not** re-run the assembler — read \`ledger-gate.json\` and report the gap. \`artifactError\` always carries the reason |
+| \`coverage: null\` | Coverage is **unmeasured**, not complete. Never report such a run as fully covered; point at \`ledger-gate.json\` |
+| \`coverage\` | Report \`checksSatisfied\` / \`checksRequired\`, and \`checksCompleted\` only as "answered" — never "functions reviewed". \`checksSatisfied\` below \`checksCompleted\` means the gate threw rows out: a coverage-*integrity* failure. Name the \`violations\` |
+| \`groupsFailed\`, \`agentFailures\`, \`notes\` | That ground was **not covered**. Do not let a clean report imply it was |
+| \`unrecognisedParts\` | Whole agents' output in no artifact. \`null\` means **unchecked, not none** |
+| \`silentClasses\` / \`ruledOutClasses\` / \`platformDroppedClasses\` | "Swept and found nothing" / "nothing looked" / "out of scope by configuration". Report separately — only the middle one means a human should look |
+
+Hand re-assembly, when \`artifactsWritten\` is false:
+
+\`\`\`
+uv run --no-project <plugin_root>/scripts/assemble_findings.py --run-dir <output_dir> \
+ --threat-model --severity-filter --no-judge \
+ --scope <finding_scope_root> --context-roots <context_roots> \
+ --worker-model <worker_model> \
+ --expect = # one per part the workflow log names
+\`\`\`
+
+- **\`--expect\` is not optional.** Without it the allowlist admits every file under
+ \`parts/\`, including one nobody dispatched, and the run exits **1** for that reason
+ alone. If you cannot recover the counts from the workflow log, exit 1 is correct and
+ the run is assembled-but-unverified.
+- **Never drop \`--no-judge\`.** Dropping it overwrites every reviewer severity with MEDIUM
+ and records \`judge_ran: true\` for a run no judge ever saw.
+- Six flags cannot be reconstructed at all (\`--expect-complete\`, \`--benchmark-mode\`,
+ \`--groups-attempted\`, \`--groups-failed\`, \`--agent-failure\`, \`--external-source\`), so
+ the document will say \`agent_failures: []\` on a run that may have lost a slice. Report
+ that. Without a \`units.json\` the assembler also exits **1**: no gate ran.
+
+Finally list the artifacts: \`findings.json\`, \`REPORT.md\`, \`REPORT.sarif\`, \`units.json\`,
+\`ledger-gate.json\`, \`detect.json\`, and the \`parts/\` and \`assignments/\` directories.
+
+## Rationalizations to Reject
+
+- **"The run mostly worked, so I'll just present the report."** A failed agent is
+ uncovered ground, not a rounding error. Report it next to the findings.
+- **"Coverage is 80%, that's basically complete."** The missing 20% is a list of exact
+ (unit, question) pairs in \`ledger-gate.json\`. Name them.
+- **"I'll write the findings myself instead of running the workflow."** Hand-orchestrating
+ costs far more for worse recall. Always call \`Workflow\`.
+- **"The artifacts failed, so I'll reconstruct the report from the tool result."** The
+ part files are on disk and the assembler is deterministic. Re-run it.
+- **"Zero findings, so there is nothing to report."** A zero-finding run still produces
+ both artifacts, and zero findings on real C code is itself worth saying out loud.
+- **"The workflow returned findings, so I can skip reading REPORT.md."** The tool result
+ is capped and carries counts, not findings. The report is the artifact.
+- **"No judge ran, so I should filter the findings myself."** No — silently dropping
+ findings reproduces a judge's cost with none of its rigour and leaves the artifact
+ disagreeing with what you said. Report what the pipeline produced, labelled unadjudicated.
+- **"No judge ran, so I'll present severities as authoritative."** Also no. They are one
+ reviewer's opinion.
+- **"A class-per-agent fan-out would find more."** Location is the partition on purpose;
+ the class catalogue is a bounded completeness sweep on top. Do not add one.
+
+Design rationale, the coverage gate's threat model and its known limitations are in
+[AGENTS.md](../../AGENTS.md). Read it before changing a prompt or a gate rule.
+
+########## claude-mem — method extract (thedotmack/claude-mem; the plugin needs a local database and hooks, so this is the behaviour) ##########
+
+Keep memory small and dated. At the start of work, read back what was recorded before instead of asking him to repeat it. While working, write down only what would be expensive to rediscover: decisions, the reason behind them, names, numbers, what was tried and failed. One line each, newest last. Never store secrets, keys or passwords in memory. Retrieve by topic when a question touches an old decision, and say which note you are going on.

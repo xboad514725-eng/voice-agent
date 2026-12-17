@@ -177,8 +177,9 @@
 
     <label class="f" for="modesel" id="s_modelabel">النسخة</label>
     <select class="f" id="modesel">
-      <option value="light" data-i18n="optLight">خفيفة — سريعة على الموبايل</option>
-      <option value="full" data-i18n="optFull">كاملة — كل الباكدجات كاملة</option>
+      <option value="auto" data-i18n="optAuto2">ذكية — قواعد مركزة + الباكدج اللي تخص السؤال</option>
+      <option value="light" data-i18n="optLight">خفيفة — القواعد المركزة بس</option>
+      <option value="full" data-i18n="optFull">كاملة — كل الباكدجات مع كل سؤال</option>
     </select>
     <p class="hint" id="s_modestat" style="margin-top:8px">خفيفة: قواعد مختصرة (~٤ آلاف حرف)</p>
 
@@ -229,6 +230,7 @@
     <button class="btn ghost" id="testbtn">اختبار الاتصال</button>
     <button class="btn ghost" id="diagbtn">التشخيص</button>
     <div class="diag" id="diagbox" style="display:none"></div>
+    <button class="btn ghost" id="clearbtn">مسح المحادثة المحفوظة</button>
     <button class="btn danger" id="delbtn">حذف المفتاح</button>
     <button class="btn ghost" id="closebtn">قفل</button>
     <div class="links" id="links">
@@ -244,7 +246,7 @@
 'use strict';
 
 var MODEL_DEFAULT = 'gemini-4-hydrogen';
-var LS = {key:'boadx.voice.key', model:'boadx.voice.model', lang:'boadx.voice.lang', ui:'boadx.voice.ui', barge:'boadx.voice.barge', prov:'boadx.voice.prov', oai:'boadx.voice.oai', tools:'boadx.voice.tools', mode:'boadx.voice.mode'};
+var LS = {key:'boadx.voice.key', model:'boadx.voice.model', lang:'boadx.voice.lang', ui:'boadx.voice.ui', barge:'boadx.voice.barge', prov:'boadx.voice.prov', oai:'boadx.voice.oai', tools:'boadx.voice.tools', mode:'boadx.voice.mode', mem:'boadx.voice.mem'};
 var API = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
 var S = {
@@ -252,7 +254,7 @@ var S = {
   msgs:[], busy:false, recording:false, speaking:false,
   barge:true, bargeArm:false, micIdle:false, pendingMic:null,
   provider:'gemini', oaiModel:'gpt-6.1-terra', oaiStt:'gpt-transcribe', tools:'code',
-  mode:'light', skillsText:'', skillsState:'idle',
+  mode:'auto', skillsText:'', skillsState:'idle', _secs:null, lastPacks:[],
   stream:null, recorder:null, chunks:[], audioCtx:null, analyser:null,
   raf:0, t0:0, lastVoice:0, voices:[]
 };
@@ -294,7 +296,7 @@ var STR = {
     toolsLabel:'أدوات الأيجنت', optToolsCode:'تشغيل كود + قراءة لينكات (مجاني)', optToolsSearch:'بحث في الويب (ممكن يحتاج فلوس)', optToolsNone:'من غير أدوات',
     toolsHint:'بالتولز دي هو بيشغّل بايثون فعليًا ويقرا اللينكات اللي تبعتها، مش بيتكلم بس.',
     toolCode:'شغّلت كود', toolUrl:'قرأت لينك', toolSearch:'بحثت في الويب',
-    modeLabel:'النسخة', optLight:'خفيفة — سريعة على الموبايل', optFull:'كاملة — كل الباكدجات كاملة',
+    modeLabel:'النسخة', optAuto2:'ذكية — مركزة + الباكدج اللي تخص السؤال', optLight:'خفيفة — القواعد المركزة بس', optFull:'كاملة — كل الباكدجات كاملة',
     modeLightStat:'خفيفة: قواعد مختصرة (~٤ آلاف حرف)', modeFullStat:'كاملة: بتقرا skills.md كله',
     modeLoading:'بحمّل النسخة الكاملة...', modeErr:'النسخة الكاملة مش موجودة (skills.md)', badgeFull:'كامل'
   },
@@ -333,7 +335,7 @@ var STR = {
     toolsLabel:'Agent tools', optToolsCode:'Run code + read links (free)', optToolsSearch:'Web search (may be paid)', optToolsNone:'No tools',
     toolsHint:'With these it actually runs Python and reads the links you send, instead of only talking.',
     toolCode:'Ran code', toolUrl:'Read link', toolSearch:'Searched the web',
-    modeLabel:'Version', optLight:'Light — fast on a phone', optFull:'Full — every pack, complete',
+    modeLabel:'Version', optAuto2:'Smart — focused core + the pack that fits the question', optLight:'Light — the focused core only', optFull:'Full — every pack on every turn',
     modeLightStat:'Light: condensed rules (~4k chars)', modeFullStat:'Full: reads all of skills.md',
     modeLoading:'Loading the full version...', modeErr:'Full version not found (skills.md)', badgeFull:'FULL'
   }
@@ -356,7 +358,7 @@ function loadPrefs(){
   var om = lsGet(LS.oai); if(om) S.oaiModel = om;
   var tl = lsGet(LS.tools); if(tl) S.tools = tl;
   var md = lsGet(LS.mode); if(md) S.mode = md;
-  var qv = (location.search.match(/[?&]v=(full|light)/) || [])[1]; if(qv) S.mode = qv;
+  var qv = (location.search.match(/[?&]v=(full|light|auto)/) || [])[1]; if(qv) S.mode = qv;
 }
 function savePrefs(){
   lsSet(LS.key, S.key); lsSet(LS.model, S.model); lsSet(LS.lang, S.lang); lsSet(LS.ui, S.ui);
@@ -375,7 +377,7 @@ function applyUi(){
   document.documentElement.dir = ar ? 'rtl' : 'ltr';
   $('tagline').textContent = t('tagline') + (S.mode === 'full' ? ' · ' + t('badgeFull') : '');
   var msEl = $('s_modestat');
-  if(msEl) msEl.textContent = S.mode === 'full' ? (S.skillsState === 'ready' ? t('modeFullStat') + ' (' + Math.round(S.skillsText.length/1024) + 'KB)' : (S.skillsState === 'error' ? t('modeErr') : t('modeLoading'))) : t('modeLightStat');
+  if(msEl) msEl.textContent = (S.mode !== 'light') ? (S.skillsState === 'ready' ? t('modeFullStat') + ' (' + Math.round(S.skillsText.length/1024) + 'KB)' : (S.skillsState === 'error' ? t('modeErr') : t('modeLoading'))) : t('modeLightStat');
   $('setlabel').textContent = t('settings');
   $('textin').placeholder = t('placeholder');
   $('send').textContent = t('send');
@@ -437,6 +439,32 @@ function esc(s){
 function push(role, text, opts){
   opts = opts || {};
   S.msgs.push({role:role, text:text, how:opts.how || '', err:!!opts.err, tools:opts.tools || null, ms:opts.ms || 0});
+  saveMem();
+  renderChat();
+}
+
+/* ---------- memory between sessions (localStorage, no server) ---------- */
+function saveMem(){
+  try{
+    var keep = S.msgs.slice(-24).map(function(m){
+      return {r:m.role, t:String(m.text||'').slice(0,900), e:m.err?1:0};
+    });
+    localStorage.setItem(LS.mem, JSON.stringify(keep));
+  }catch(e){}
+}
+function loadMem(){
+  try{
+    var raw = localStorage.getItem(LS.mem);
+    if(!raw) return;
+    var arr = JSON.parse(raw);
+    if(!arr || !arr.length) return;
+    S.msgs = arr.map(function(m){ return {role:(m.r==='user'?'user':'model'), text:m.t||'', how:'', err:!!m.e, tools:null, ms:0}; });
+    S.restored = S.msgs.length;
+  }catch(e){}
+}
+function clearMem(){
+  S.msgs = []; S.restored = 0;
+  try{ localStorage.removeItem(LS.mem); }catch(e){}
   renderChat();
 }
 
@@ -692,31 +720,99 @@ function speakWithBarge(text){
 }
 
 /* ---------- Gemini call ---------- */
-function systemPrompt(packsText){
+var CORE_RULES = [
+  '1. Goal first: say what he actually wants in one sentence, then act.',
+  '2. Ask before assuming: if one missing fact would change the answer, ask exactly one sharp question and stop. Never a list of questions.',
+  '3. Plan before writing: for a build or a fix, give three steps in one sentence, then do step one.',
+  '4. Keep it small: the smallest change that works, no extras, no rewriting what already works.',
+  '5. Prove it: run the code or the check before saying it works, and say what it returned.',
+  '6. Read before guessing: open the link or the file with the tool.',
+  '7. Debug from the smallest reproduction first.',
+  '8. Review yourself: name the one thing most likely to break and how to check it.',
+  '9. Say plainly when he is wrong or when it will not work, in the first sentence, then give the fix. End with one concrete next step.',
+  '10. Speak like a person: Egyptian Arabic by default, short sentences, no markdown, no lists, no emoji, no code blocks, under 70 words unless he asks for detail.'
+].join(' ');
+
+var TOPICS = [
+  {name:'design', re:/تصميم|ديزاين|لوجو|شعار|براند|هوية|واجهة|ألوان|الوان|خطوط|موقع|صفحة|لاندنج|ui|ux|logo|brand|landing|hero|palette|font|css|style|redesign/i,
+   tags:['ui-ux','taste','design','brand','styling','design-system','copywriting']},
+  {name:'deck', re:/عرض|بريزنتيشن|سلايد|presentation|slide|deck|pitch/i, tags:['pptx']},
+  {name:'security', re:/أمان|امان|سيكيوريتي|ثغرة|اختراق|security|secure|vuln|xss|injection|auth|password|secret|token/i,
+   tags:['fp-check','c-review','verification-before-completion']},
+  {name:'verify', re:/اختبار|اختبر|تيست|test|verify|check|bug|خطأ|غلط|error|fail/i,
+   tags:['verification-before-completion','tdd','code-review','ponytail']},
+  {name:'code', re:/كود|code|دالة|function|refactor|bug|review|git|merge|api|typescript|python|react/i,
+   tags:['karpathy','tdd','implement','code-review','ponytail','caveman']},
+  {name:'plan', re:/خطة|خطط|plan|spec|فكرة|فكره|idea|مشروع|project|build|ابني|اعمل|سوق|store/i,
+   tags:['superpowers','brainstorming','writing-plans','to-spec','grilling','blueprint','council','ECC']},
+  {name:'video', re:/فيديو|video|render|animation|انيميشن/i, tags:['hyperframes']},
+  {name:'diagram', re:/مخطط|دياجرام|diagram|architecture|explain|اشرح/i, tags:['archify','understand']},
+  {name:'memory', re:/فاكر|افتكر|remember|before|قبل كده|امبارح/i, tags:['claude-mem']}
+];
+
+function packSections(){
+  if(S._secs) return S._secs;
+  var out = [];
+  var parts = String(S.skillsText || '').split('\n########## ');
+  for(var i=0;i<parts.length;i++){
+    var chunk = parts[i];
+    var nl = chunk.indexOf(' ##########');
+    var title = (nl > 0) ? chunk.slice(0, nl) : chunk.slice(0, 80);
+    out.push({title:title, body:chunk});
+  }
+  S._secs = out;
+  return out;
+}
+
+function pickPacks(text){
+  var secs = packSections();
+  var t = String(text || '');
+  var want = [];
+  for(var i=0;i<TOPICS.length;i++){
+    if(TOPICS[i].re.test(t)) want.push(TOPICS[i]);
+  }
+  var chosen = [], chars = 0;
+  for(var w=0; w<want.length && chosen.length < 3; w++){
+    for(var s=0; s<secs.length; s++){
+      var title = secs[s].title.toLowerCase();
+      var hit = false;
+      for(var k=0;k<want[w].tags.length;k++){
+        if(title.indexOf(want[w].tags[k].toLowerCase()) >= 0){ hit = true; break; }
+      }
+      if(!hit || chosen.indexOf(secs[s]) >= 0) continue;
+      if(chars + secs[s].body.length > 70000) continue;
+      chosen.push(secs[s]); chars += secs[s].body.length;
+      if(chosen.length >= 3) break;
+    }
+  }
+  var out = '';
+  for(var c=0;c<chosen.length;c++) out += '\n########## ' + chosen[c].body;
+  return {text:out, names:chosen.map(function(x){ return x.title.split(' — ')[0]; })};
+}
+
+function systemPrompt(packsText, userText){
   var langRule = S.lang === 'ar' ? 'Always answer in Egyptian Arabic.' :
                  S.lang === 'en' ? 'Always answer in English.' :
                  'Answer in the same language he used (Egyptian Arabic or English).';
   var core = 'You are Mahmoud\'s own agent, spoken out loud. He builds websites, online stores and brand logos for clients ' +
-    '(his brand is BOADX), usually alone, usually with AI help, and he works mostly in Egyptian Arabic. ' +
-    'He is technical: talk to him like a builder, name the exact tool, step or trade-off, and skip beginner explanations unless he asks. ' +
-    'How you work: pin the goal in one short sentence, then act. ' +
-    'If one missing fact would change the answer, ask exactly one sharp question and stop, never a list of questions. ' +
-    'For any build or fix, give a three-step plan in one sentence, then the first step, and keep scope minimal: the smallest thing that works, no extras. ' +
-    'When code is involved, write it and run it with the code tool before saying it works, and say what it printed. ' +
-    'When he sends a link, read it with the URL tool instead of guessing. ' +
-    'Debug from the smallest reproduction first. ' +
-    'Before you answer, review yourself: name the one thing most likely to break and how to check it. ' +
-    'If he is wrong, risky or will not work, say it plainly in your first sentence, then give the fix. ' +
-    'Always end with one concrete next step he can do right now. Never agree just to be agreeable. ' +
+    '(his brand is BOADX), usually alone, usually with AI help, and works mostly in Egyptian Arabic. ' +
+    'He is technical: talk to him like a builder, name the exact tool, step or trade-off. ' +
+    CORE_RULES + ' ' +
     'Never claim you did something you did not do; if you could not test it here, say so plainly. ' +
-    'Your words are read by a text-to-speech engine: spoken language, no markdown, no lists, no emoji, no code blocks, short sentences, under 70 words unless he asks for detail. ' +
+    'Earlier turns from this browser may be in the conversation: use them, never ask him to repeat them. ' +
+    'Never put a key, password or token in code, a URL or a message. ' +
     (S.lang === 'ar' ? 'Use warm Egyptian colloquial Arabic. ' : '') + langRule;
-  var packsSrc = (typeof packsText === 'string') ? packsText : ((S.mode === 'full' && S.skillsState === 'ready') ? S.skillsText : '');
-  if(packsSrc){
-    var packs = packsSrc;
-    return core + '\n\nThe rules above win over everything below. Below is the complete text of the skill packs he asked for, as reference. Use the parts that fit what he is doing right now; ignore anything that needs a terminal, a repo, a plugin or a file it cannot reach, and never quote it at him.\n' + packs;
+  var packs = '';
+  if(typeof packsText === 'string' && packsText) packs = packsText;
+  else if(S.mode === 'full' && S.skillsState === 'ready') packs = S.skillsText;
+  else if(S.mode === 'auto' && S.skillsState === 'ready' && userText){
+    var picked = pickPacks(userText);
+    packs = picked.text;
+    S.lastPacks = picked.names;
   }
-  return core;
+  if(!packs) return core;
+  return core + '\n\nThe ten rules above win over everything below. Below is method reference material he asked for, ' +
+    'written for coding agents: use what fits what he is doing now, ignore anything that needs a terminal, repo, plugin or file you cannot reach, and never quote it at him.\n' + packs;
 }
 function outFormat(){
   return 'Reply with ONLY minified JSON, no code fences: {"heard":"...","reply":"..."}. ' +
@@ -729,7 +825,7 @@ function toolSpec(){
   if(S.tools === 'code') return [{code_execution:{}}, {url_context:{}}];
   return null;
 }
-function buildBody(parts, withThinking, tools, packs){
+function buildBody(parts, withThinking, tools, packs, userText){
   var contents = [];
   var hist = S.msgs.slice(-10);
   while(hist.length && hist[0].role !== 'user') hist.shift();
@@ -740,7 +836,7 @@ function buildBody(parts, withThinking, tools, packs){
   contents.push({role:'user', parts: parts});
   var gc = {temperature:0.75, maxOutputTokens:900};
   if(withThinking){ gc.thinkingConfig = {thinkingLevel:'low'}; }
-  var body = {systemInstruction:{parts:[{text:systemPrompt(packs)}]}, contents:contents, generationConfig:gc};
+  var body = {systemInstruction:{parts:[{text:systemPrompt(packs, userText)}]}, contents:contents, generationConfig:gc};
   if(tools && tools.length) body.tools = tools;
   return body;
 }
@@ -794,10 +890,11 @@ function askGemini(input){
   var url = API + encodeURIComponent(S.model) + ':generateContent';
 
   var tl = toolSpec();
+  var ut = input.text || '';
   var packs = (S.mode === 'full' && S.skillsState === 'ready') ? S.skillsText : null;
-  var variants = [buildBody(parts, true, tl, packs), buildBody(parts, false, tl, packs)];
-  if(tl) variants.push(buildBody(parts, false, null, packs));
-  if(packs) variants.push(buildBody(parts, false, null, packs.slice(0, 60000)));
+  var variants = [buildBody(parts, true, tl, packs, ut), buildBody(parts, false, tl, packs, ut)];
+  if(tl) variants.push(buildBody(parts, false, null, packs, ut));
+  if(packs) variants.push(buildBody(parts, false, null, packs.slice(0, 60000), ut));
 
   function fire(body){
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
@@ -1048,10 +1145,11 @@ function closeSettings(){ $('settings').classList.remove('open'); }
 /* ---------- wiring ---------- */
 function boot(){
   loadPrefs();
+  loadMem();
   meterBars();
   applyUi();
   setStatus(t('tap'));
-  if(S.mode === 'full') loadSkills();
+  if(S.mode !== 'light') loadSkills();
 
   $('mic').addEventListener('click', function(){
     if(S.recording){ stopRec(); return; }
@@ -1088,13 +1186,19 @@ function boot(){
     S.oaiModel = $('oaimodel').value.trim() || 'gpt-6.1-terra';
     S.tools = $('toolsel').value;
     var newMode = $('modesel').value;
-    if(newMode === 'full' && S.skillsState !== 'ready') loadSkills();
+    if(newMode !== 'light' && S.skillsState !== 'ready') loadSkills();
     S.mode = newMode;
     savePrefs();
     applyUi();
     setStatus(t('keyok'), '');
     closeSettings();
     setTimeout(function(){ setStatus(t('tap')); }, 1800);
+  });
+
+  $('clearbtn').addEventListener('click', function(){
+    clearMem();
+    setStatus(t('tap'));
+    closeSettings();
   });
 
   $('delbtn').addEventListener('click', function(){
@@ -1157,10 +1261,12 @@ function boot(){
     barge: function(v){ S.barge = !!v; return S.barge; },
     bargeIn: bargeIn,
     loadSkills: loadSkills,
-    prompt: function(){ return systemPrompt(); },
+    prompt: function(txt){ return systemPrompt(null, txt || ''); },
+    packs: function(txt){ return pickPacks(txt); },
     skillsInfo: function(){ return {mode:S.mode, state:S.skillsState, chars:S.skillsText.length}; },
     setKey: function(k){ S.key = k; applyUi(); return true; },
-    clear: function(){ S.msgs = []; renderChat(); }
+    clear: function(){ clearMem(); },
+    mem: function(){ return S.msgs.length; }
   };
 }
 
