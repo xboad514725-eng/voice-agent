@@ -286,7 +286,9 @@ var STR = {
     errNet:'مش قادر أوصل لجوجل. لو النت شغال عندك، جرب تاني بعد شوية.',
     netRetry:'النت بيتلخبط، بحاول تاني…',
     errBusy:'جوجل مشغولة دلوقتي وكل الموديلات ردت مشغولة. استنى دقيقة وجرب.',
-    errQuota:'خلصت الحصة المجانية دلوقتي. استنى شوية، أو استخدم مفتاح تاني من إعدادات.', switching:'الموديل مشغول دلوقتي، بجرب موديل تاني…', modelchip:'موديل بديل', keyshort:'المفتاح شكله ناقص — كوبيه كله تاني.',
+    errQuota:'خلصت الحصة المجانية دلوقتي. استنى شوية، أو استخدم مفتاح تاني من إعدادات.',
+    voiceFailed:'الرد وصل بس الصوت ماشتغلش — صوت جوجل مش متاح دلوقتي. اضغط على الرد عشان أقراه تاني.',
+    voiceChip:'من غير صوت', switching:'الموديل مشغول دلوقتي، بجرب موديل تاني…', modelchip:'موديل بديل', keyshort:'المفتاح شكله ناقص — كوبيه كله تاني.',
     testing:'بجرب الاتصال...', testok:'الاتصال شغال ✓', testfail:'الاتصال فشل: ',
     copynote:'المفتاح محفوظ في المتصفح بس.',
     bargeLabel:'المقاطعة', bargeOn:'شغال — اقدر اقاطعك وانت بتتكلم', bargeOff:'مقفول — اضغط المايك عشان توقفني',
@@ -331,7 +333,9 @@ var STR = {
     errNet:'I could not reach Google. If your connection is fine, try again in a moment.',
     netRetry:'The network is flaky, retrying…',
     errBusy:'Google is busy right now and every model refused. Wait a minute and try again.',
-    errQuota:'Your free quota is used up for now. Wait a bit, or use another key in settings.', switching:'That model is busy, trying another one…', modelchip:'backup model', keyshort:'That key looks incomplete — copy it again.',
+    errQuota:'Your free quota is used up for now. Wait a bit, or use another key in settings.',
+    voiceFailed:'The answer arrived but the voice failed — Google TTS is not available right now. Tap the reply to have it read again.',
+    voiceChip:'no voice', switching:'That model is busy, trying another one…', modelchip:'backup model', keyshort:'That key looks incomplete — copy it again.',
     testing:'Testing connection...', testok:'Connection works ✓', testfail:'Connection failed: ',
     copynote:'The key stays in this browser only.',
     bargeLabel:'Interrupting', bargeOn:'On — you can cut me off while I speak', bargeOff:'Off — tap the mic to stop me',
@@ -442,6 +446,7 @@ function renderChat(){
     var cls = m.role === 'user' ? 'me' : 'ai';
     var heard = '';
     if(m.role === 'user' && m.how) heard = '<span class="heard">' + esc(m.how) + '</span>';
+    if(m.voiceFailed) heard += '<span class="chips"><span class="chip">' + esc(t('voiceChip')) + '</span></span>';
     if(m.tools && m.tools.length){
       var chips = '';
       for(var k=0;k<m.tools.length;k++){
@@ -452,11 +457,19 @@ function renderChat(){
       if(m.ms) chips += '<span class="chip">' + (m.ms/1000).toFixed(1) + 's</span>';
       heard += '<span class="chips">' + chips + '</span>';
     }
-    html += '<div class="row ' + cls + '"><div class="bub' + (m.err ? ' err' : '') + '">' +
+    var sayAttr = (m.role !== 'user') ? ' data-say="' + esc(m.text) + '"' : '';
+    html += '<div class="row ' + cls + '"><div class="bub' + (m.err ? ' err' : '') + '"' + sayAttr + '>' +
             esc(m.text) + heard + '</div></div>';
   }
   box.innerHTML = html;
   box.scrollTop = box.scrollHeight;
+  var bubbles = box.querySelectorAll('.row.ai .bub');
+  for(var bi=0; bi<bubbles.length; bi++){
+    bubbles[bi].onclick = function(){
+      var txt = this.getAttribute('data-say');
+      if(txt) speak(txt);
+    };
+  }
 }
 function esc(s){
   return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
@@ -465,7 +478,7 @@ function esc(s){
 }
 function push(role, text, opts){
   opts = opts || {};
-  S.msgs.push({role:role, text:text, how:opts.how || '', err:!!opts.err, tools:opts.tools || null, ms:opts.ms || 0});
+  S.msgs.push({role:role, text:text, how:opts.how || '', err:!!opts.err, tools:opts.tools || null, ms:opts.ms || 0, voiceFailed:false});
   saveMem();
   renderChat();
 }
@@ -523,12 +536,20 @@ function stripForSpeech(s){
 function speak(text){
   if(!text) return;
   if(S.key && S.provider === 'gemini' && !S.ttsOff){
+    S.ttsState = 'trying';
     speakGemini(text).catch(function(e1){
       var m = String(e1 && e1.message || '');
-      if(/429|5\d\d|404/.test(m)){
-        return speakGemini(text, TTS_FALLBACK).catch(function(){ speakBrowser(text); });
-      }
-      speakBrowser(text);
+      var second = /429|5\d\d|404/.test(m) ? speakGemini(text, TTS_FALLBACK) : Promise.reject(e1);
+      return second.catch(function(e2){
+        S.ttsState = 'failed';
+        S.ttsError = m + ' / ' + String(e2 && e2.message || '');
+        setStatus(t('voiceFailed'), 'warn');
+        if(S.msgs.length && S.msgs[S.msgs.length-1].role === 'model'){
+          S.msgs[S.msgs.length-1].voiceFailed = true;
+          renderChat();
+        }
+        speakBrowser(text);
+      });
     });
     return;
   }
@@ -882,7 +903,7 @@ function pickPacks(text){
       if(!hit || chosen.indexOf(secs[s]) >= 0) continue;
       var pack = secs[s].title.split(' — ')[0];
       if(packs.indexOf(pack) >= 0) continue;      // one document per pack keeps the focus
-      if(chars + secs[s].body.length > 70000) continue;
+      if(chars + secs[s].body.length > 30000) continue;
       chosen.push(secs[s]); packs.push(pack); chars += secs[s].body.length;
       if(chosen.length >= 3) break;
     }
@@ -1006,7 +1027,7 @@ function askGemini(input){
 
   function fire(body, url){
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 90000) : 0;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 60000) : 0;
     return fetch(url, {
       method:'POST',
       headers:{'Content-Type':'application/json','x-goog-api-key':S.key},
@@ -1350,7 +1371,7 @@ function diag(){
     uiLang: S.ui,
     replyLang: S.lang,
     online: navigator.onLine,
-    timeoutSec: 90,
+    timeoutSec: 60,
     ua: navigator.userAgent
   };
 }
