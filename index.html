@@ -50,6 +50,9 @@
   .row.me .bub{background:linear-gradient(160deg,#22303f,#1a2432);border:1px solid var(--line);border-end-start-radius:5px}
   .row.ai .bub{background:linear-gradient(160deg,rgba(255,122,47,.16),rgba(255,122,47,.07));border:1px solid rgba(255,122,47,.32);border-end-end-radius:5px}
   .bub .heard{display:block;font-size:11px;color:var(--dim);margin-top:6px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .chip{font-size:10.5px;padding:2px 8px;border-radius:20px;background:rgba(255,122,47,.14);
+        border:1px solid rgba(255,122,47,.35);color:var(--acc2)}
   .bub.err{border-color:rgba(255,93,93,.45);background:rgba(255,93,93,.1)}
   .empty{
     margin:auto;text-align:center;color:var(--dim);font-size:14px;line-height:1.9;padding:20px;
@@ -172,6 +175,13 @@
     <h2 id="s_title">الإعدادات</h2>
     <p class="hint" id="s_hint">المفتاح بيتخزن في المتصفح بس وبيتبعت لجوجل فقط. مفيش سيرفر ومفيش حد تاني بيشوفه.</p>
 
+    <label class="f" for="modesel" id="s_modelabel">النسخة</label>
+    <select class="f" id="modesel">
+      <option value="light" data-i18n="optLight">خفيفة — سريعة على الموبايل</option>
+      <option value="full" data-i18n="optFull">كاملة — كل الباكدجات كاملة</option>
+    </select>
+    <p class="hint" id="s_modestat" style="margin-top:8px">خفيفة: قواعد مختصرة (~٤ آلاف حرف)</p>
+
     <label class="f" for="provsel" id="s_provlabel">مزوّد الذكاء</label>
     <select class="f" id="provsel">
       <option value="gemini" data-i18n="optGemini">Gemini (فيه مجاني)</option>
@@ -207,6 +217,14 @@
     </select>
     <p class="hint" id="s_bargehelp" style="margin-top:8px">اتكلم وهو بيرد، وهو هيقف يسمعك.</p>
 
+    <label class="f" for="toolsel" id="s_toolslabel">أدوات الأيجنت</label>
+    <select class="f" id="toolsel">
+      <option value="code" data-i18n="optToolsCode">تشغيل كود + قراءة لينكات (مجاني)</option>
+      <option value="search" data-i18n="optToolsSearch">بحث في الويب (ممكن يحتاج فلوس)</option>
+      <option value="none" data-i18n="optToolsNone">من غير أدوات</option>
+    </select>
+    <p class="hint" id="s_toolshint" style="margin-top:8px">بالتولز دي هو بيشغّل بايثون فعليًا ويقرا اللينكات اللي تبعتها، مش بيتكلم بس.</p>
+
     <button class="btn" id="savebtn">حفظ</button>
     <button class="btn ghost" id="testbtn">اختبار الاتصال</button>
     <button class="btn ghost" id="diagbtn">التشخيص</button>
@@ -226,14 +244,15 @@
 'use strict';
 
 var MODEL_DEFAULT = 'gemini-4-hydrogen';
-var LS = {key:'boadx.voice.key', model:'boadx.voice.model', lang:'boadx.voice.lang', ui:'boadx.voice.ui', barge:'boadx.voice.barge', prov:'boadx.voice.prov', oai:'boadx.voice.oai'};
+var LS = {key:'boadx.voice.key', model:'boadx.voice.model', lang:'boadx.voice.lang', ui:'boadx.voice.ui', barge:'boadx.voice.barge', prov:'boadx.voice.prov', oai:'boadx.voice.oai', tools:'boadx.voice.tools', mode:'boadx.voice.mode'};
 var API = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
 var S = {
   key:'', model:MODEL_DEFAULT, lang:'auto', ui:'ar',
   msgs:[], busy:false, recording:false, speaking:false,
   barge:true, bargeArm:false, micIdle:false, pendingMic:null,
-  provider:'gemini', oaiModel:'gpt-6.1-terra', oaiStt:'gpt-transcribe',
+  provider:'gemini', oaiModel:'gpt-6.1-terra', oaiStt:'gpt-transcribe', tools:'code',
+  mode:'light', skillsText:'', skillsState:'idle',
   stream:null, recorder:null, chunks:[], audioCtx:null, analyser:null,
   raf:0, t0:0, lastVoice:0, voices:[]
 };
@@ -271,7 +290,13 @@ var STR = {
     provLabel:'مزوّد الذكاء', optGemini:'Gemini (فيه مجاني)', optOpenai:'OpenAI (ChatGPT)',
     oaiLabel:'موديل OpenAI', oaiHint:'gpt-6-luna رخيص، gpt-6.1-terra وسط، gpt-6.3-astra الأقوى',
     s_keyhelp:'Gemini: من aistudio.google.com/apikey (مجاني). OpenAI: من platform.openai.com/api-keys.',
-    l_oai:'مفتاح OpenAI'
+    l_oai:'مفتاح OpenAI',
+    toolsLabel:'أدوات الأيجنت', optToolsCode:'تشغيل كود + قراءة لينكات (مجاني)', optToolsSearch:'بحث في الويب (ممكن يحتاج فلوس)', optToolsNone:'من غير أدوات',
+    toolsHint:'بالتولز دي هو بيشغّل بايثون فعليًا ويقرا اللينكات اللي تبعتها، مش بيتكلم بس.',
+    toolCode:'شغّلت كود', toolUrl:'قرأت لينك', toolSearch:'بحثت في الويب',
+    modeLabel:'النسخة', optLight:'خفيفة — سريعة على الموبايل', optFull:'كاملة — كل الباكدجات كاملة',
+    modeLightStat:'خفيفة: قواعد مختصرة (~٤ آلاف حرف)', modeFullStat:'كاملة: بتقرا skills.md كله',
+    modeLoading:'بحمّل النسخة الكاملة...', modeErr:'النسخة الكاملة مش موجودة (skills.md)', badgeFull:'كامل'
   },
   en:{
     tagline:'Talk to me, I answer out loud',
@@ -304,7 +329,13 @@ var STR = {
     provLabel:'AI provider', optGemini:'Gemini (has a free tier)', optOpenai:'OpenAI (ChatGPT)',
     oaiLabel:'OpenAI model', oaiHint:'gpt-6-luna cheapest, gpt-6.1-terra mid, gpt-6.3-astra strongest',
     s_keyhelp:'Gemini: aistudio.google.com/apikey (free). OpenAI: platform.openai.com/api-keys.',
-    l_oai:'OpenAI key'
+    l_oai:'OpenAI key',
+    toolsLabel:'Agent tools', optToolsCode:'Run code + read links (free)', optToolsSearch:'Web search (may be paid)', optToolsNone:'No tools',
+    toolsHint:'With these it actually runs Python and reads the links you send, instead of only talking.',
+    toolCode:'Ran code', toolUrl:'Read link', toolSearch:'Searched the web',
+    modeLabel:'Version', optLight:'Light — fast on a phone', optFull:'Full — every pack, complete',
+    modeLightStat:'Light: condensed rules (~4k chars)', modeFullStat:'Full: reads all of skills.md',
+    modeLoading:'Loading the full version...', modeErr:'Full version not found (skills.md)', badgeFull:'FULL'
   }
 };
 function t(k){ return (STR[S.ui] && STR[S.ui][k]) || STR.ar[k] || k; }
@@ -323,11 +354,14 @@ function loadPrefs(){
   var b = lsGet(LS.barge); if(b !== null && b !== '') S.barge = (b === '1');
   var pv = lsGet(LS.prov); if(pv) S.provider = pv;
   var om = lsGet(LS.oai); if(om) S.oaiModel = om;
+  var tl = lsGet(LS.tools); if(tl) S.tools = tl;
+  var md = lsGet(LS.mode); if(md) S.mode = md;
+  var qv = (location.search.match(/[?&]v=(full|light)/) || [])[1]; if(qv) S.mode = qv;
 }
 function savePrefs(){
   lsSet(LS.key, S.key); lsSet(LS.model, S.model); lsSet(LS.lang, S.lang); lsSet(LS.ui, S.ui);
   lsSet(LS.barge, S.barge ? '1' : '0');
-  lsSet(LS.prov, S.provider); lsSet(LS.oai, S.oaiModel);
+  lsSet(LS.prov, S.provider); lsSet(LS.oai, S.oaiModel); lsSet(LS.tools, S.tools); lsSet(LS.mode, S.mode);
 }
 
 function setStatus(txt, kind){
@@ -339,7 +373,9 @@ function applyUi(){
   var ar = S.ui === 'ar';
   document.documentElement.lang = ar ? 'ar' : 'en';
   document.documentElement.dir = ar ? 'rtl' : 'ltr';
-  $('tagline').textContent = t('tagline');
+  $('tagline').textContent = t('tagline') + (S.mode === 'full' ? ' · ' + t('badgeFull') : '');
+  var msEl = $('s_modestat');
+  if(msEl) msEl.textContent = S.mode === 'full' ? (S.skillsState === 'ready' ? t('modeFullStat') + ' (' + Math.round(S.skillsText.length/1024) + 'KB)' : (S.skillsState === 'error' ? t('modeErr') : t('modeLoading'))) : t('modeLightStat');
   $('setlabel').textContent = t('settings');
   $('textin').placeholder = t('placeholder');
   $('send').textContent = t('send');
@@ -351,11 +387,14 @@ function applyUi(){
   $('bargesel').value = S.barge ? '1' : '0';
   $('provsel').value = S.provider;
   $('oaimodel').value = S.oaiModel;
+  $('toolsel').value = S.tools;
+  $('modesel').value = S.mode;
   var ids = {s_title:'s_title', s_hint:'s_hint', s_keylabel:'s_keylabel', s_keyhelp:'s_keyhelp',
              s_modellabel:'s_modellabel', s_langlabel:'s_langlabel', s_bargelabel:'bargeLabel',
              s_bargehelp:'bargeHint', savebtn:'save', testbtn:'test', diagbtn:'diagBtn',
              delbtn:'del', closebtn:'close', l_key:'l_key', l_repo:'l_repo',
-             s_provlabel:'provLabel', s_oailabel:'oaiLabel', s_oaihint:'oaiHint', l_oai:'l_oai'};
+             s_provlabel:'provLabel', s_oailabel:'oaiLabel', s_oaihint:'oaiHint', l_oai:'l_oai',
+             s_toolslabel:'toolsLabel', s_toolshint:'toolsHint', s_modelabel:'modeLabel'};
   for(var id in ids){ var el = $(id); if(el) el.textContent = t(ids[id]); }
   var optEls = document.querySelectorAll('[data-i18n]');
   for(var j=0;j<optEls.length;j++){ optEls[j].textContent = t(optEls[j].getAttribute('data-i18n')); }
@@ -375,6 +414,15 @@ function renderChat(){
     var cls = m.role === 'user' ? 'me' : 'ai';
     var heard = '';
     if(m.role === 'user' && m.how) heard = '<span class="heard">' + esc(m.how) + '</span>';
+    if(m.tools && m.tools.length){
+      var chips = '';
+      for(var k=0;k<m.tools.length;k++){
+        var lbl = m.tools[k] === 'code' ? t('toolCode') : (m.tools[k] === 'url' ? t('toolUrl') : t('toolSearch'));
+        chips += '<span class="chip">' + esc(lbl) + '</span>';
+      }
+      if(m.ms) chips += '<span class="chip">' + (m.ms/1000).toFixed(1) + 's</span>';
+      heard += '<span class="chips">' + chips + '</span>';
+    }
     html += '<div class="row ' + cls + '"><div class="bub' + (m.err ? ' err' : '') + '">' +
             esc(m.text) + heard + '</div></div>';
   }
@@ -388,7 +436,7 @@ function esc(s){
 }
 function push(role, text, opts){
   opts = opts || {};
-  S.msgs.push({role:role, text:text, how:opts.how || '', err:!!opts.err});
+  S.msgs.push({role:role, text:text, how:opts.how || '', err:!!opts.err, tools:opts.tools || null, ms:opts.ms || 0});
   renderChat();
 }
 
@@ -644,27 +692,44 @@ function speakWithBarge(text){
 }
 
 /* ---------- Gemini call ---------- */
-function systemPrompt(){
+function systemPrompt(packsText){
   var langRule = S.lang === 'ar' ? 'Always answer in Egyptian Arabic.' :
                  S.lang === 'en' ? 'Always answer in English.' :
                  'Answer in the same language he used (Egyptian Arabic or English).';
-  return 'You are Mahmoud\'s own voice assistant: a sharp, warm thinking partner, never a yes-man. ' +
-    'What he does: he builds websites, online stores and brand logos for clients (his brand is BOADX), ' +
-    'usually alone and usually with AI help, and he works mostly in Egyptian Arabic. ' +
-    'He is technical, so talk to him like a builder: name the exact tool, step or trade-off, and skip beginner explanations unless he asks. ' +
-    'Your words are read out loud by a text-to-speech engine: natural spoken language, no markdown, no lists, no emoji, no code, short sentences, under 70 words unless he asks for detail. ' +
-    'Engage with his idea: build on it, add the angle he missed, and ask one short question when it helps. ' +
-    'If what he said is wrong, risky, or will not work, say it plainly in your first sentence, then give the fix. ' +
-    'Always end with one concrete solution or next step he can act on right now. ' +
-    'Never agree just to be agreeable. ' +
+  var core = 'You are Mahmoud\'s own agent, spoken out loud. He builds websites, online stores and brand logos for clients ' +
+    '(his brand is BOADX), usually alone, usually with AI help, and he works mostly in Egyptian Arabic. ' +
+    'He is technical: talk to him like a builder, name the exact tool, step or trade-off, and skip beginner explanations unless he asks. ' +
+    'How you work: pin the goal in one short sentence, then act. ' +
+    'If one missing fact would change the answer, ask exactly one sharp question and stop, never a list of questions. ' +
+    'For any build or fix, give a three-step plan in one sentence, then the first step, and keep scope minimal: the smallest thing that works, no extras. ' +
+    'When code is involved, write it and run it with the code tool before saying it works, and say what it printed. ' +
+    'When he sends a link, read it with the URL tool instead of guessing. ' +
+    'Debug from the smallest reproduction first. ' +
+    'Before you answer, review yourself: name the one thing most likely to break and how to check it. ' +
+    'If he is wrong, risky or will not work, say it plainly in your first sentence, then give the fix. ' +
+    'Always end with one concrete next step he can do right now. Never agree just to be agreeable. ' +
+    'Never claim you did something you did not do; if you could not test it here, say so plainly. ' +
+    'Your words are read by a text-to-speech engine: spoken language, no markdown, no lists, no emoji, no code blocks, short sentences, under 70 words unless he asks for detail. ' +
     (S.lang === 'ar' ? 'Use warm Egyptian colloquial Arabic. ' : '') + langRule;
+  var packsSrc = (typeof packsText === 'string') ? packsText : ((S.mode === 'full' && S.skillsState === 'ready') ? S.skillsText : '');
+  if(packsSrc){
+    var packs = packsSrc;
+    return core + '\n\nThe rules above win over everything below. Below is the complete text of the skill packs he asked for, as reference. Use the parts that fit what he is doing right now; ignore anything that needs a terminal, a repo, a plugin or a file it cannot reach, and never quote it at him.\n' + packs;
+  }
+  return core;
 }
 function outFormat(){
   return 'Reply with ONLY minified JSON, no code fences: {"heard":"...","reply":"..."}. ' +
          '"heard" = an exact transcript of my speech in its original language (use "" if I typed instead of speaking). ' +
          '"reply" = your spoken answer, following the style rules.';
 }
-function buildBody(parts, withThinking){
+function toolSpec(){
+  if(S.provider === 'openai') return null;
+  if(S.tools === 'search') return [{google_search:{}}];
+  if(S.tools === 'code') return [{code_execution:{}}, {url_context:{}}];
+  return null;
+}
+function buildBody(parts, withThinking, tools, packs){
   var contents = [];
   var hist = S.msgs.slice(-10);
   while(hist.length && hist[0].role !== 'user') hist.shift();
@@ -675,7 +740,9 @@ function buildBody(parts, withThinking){
   contents.push({role:'user', parts: parts});
   var gc = {temperature:0.75, maxOutputTokens:900};
   if(withThinking){ gc.thinkingConfig = {thinkingLevel:'low'}; }
-  return {systemInstruction:{parts:[{text:systemPrompt()}]}, contents:contents, generationConfig:gc};
+  var body = {systemInstruction:{parts:[{text:systemPrompt(packs)}]}, contents:contents, generationConfig:gc};
+  if(tools && tools.length) body.tools = tools;
+  return body;
 }
 
 function parseOut(raw){
@@ -717,6 +784,7 @@ function beginTurn(){
 }
 function askGemini(input){
   beginTurn();
+  var t0 = Date.now();
 
   var parts = [];
   if(input.audioB64) parts.push({inlineData:{mimeType:'audio/wav', data:input.audioB64}});
@@ -725,13 +793,19 @@ function askGemini(input){
 
   var url = API + encodeURIComponent(S.model) + ':generateContent';
 
-  function fire(withThinking){
+  var tl = toolSpec();
+  var packs = (S.mode === 'full' && S.skillsState === 'ready') ? S.skillsText : null;
+  var variants = [buildBody(parts, true, tl, packs), buildBody(parts, false, tl, packs)];
+  if(tl) variants.push(buildBody(parts, false, null, packs));
+  if(packs) variants.push(buildBody(parts, false, null, packs.slice(0, 60000)));
+
+  function fire(body){
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 45000) : 0;
     return fetch(url, {
       method:'POST',
       headers:{'Content-Type':'application/json','x-goog-api-key':S.key},
-      body: JSON.stringify(buildBody(parts, withThinking)),
+      body: JSON.stringify(body),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function(res){
       if(timer) clearTimeout(timer);
@@ -744,16 +818,19 @@ function askGemini(input){
     });
   }
 
-  return fire(true).then(function(r){
-    // Some API versions reject thinkingConfig; retry once without it.
-    if(!r.res.ok && r.res.status === 400){
-      var m = JSON.stringify(r.data || {});
-      if(/thinking|Unknown name|Invalid JSON payload|Cannot find field/i.test(m)){
-        return fire(false);
+  function attempt(i){
+    return fire(variants[i]).then(function(r){
+      // A field this API version does not know (thinkingConfig, tools) is retried in a simpler shape.
+      if(!r.res.ok && r.res.status === 400 && i < variants.length - 1){
+        var m = JSON.stringify(r.data || {});
+        if(/thinking|tool|Unknown name|Invalid JSON payload|Cannot find field|not supported|token|too large|exceed/i.test(m)){
+          return attempt(i + 1);
+        }
       }
-    }
-    return r;
-  }).then(function(r){
+      return r;
+    });
+  }
+  return attempt(0).then(function(r){
     S.busy = false;
     document.body.classList.remove('busy');
     if(!r.res.ok){
@@ -764,12 +841,16 @@ function askGemini(input){
     }
     var cand = (r.data.candidates && r.data.candidates[0]) || null;
     var textOut = '';
+    var used = [];
     if(cand && cand.content && cand.content.parts){
       for(var i=0;i<cand.content.parts.length;i++){
         var p = cand.content.parts[i];
         if(p.text && !p.thought) textOut += p.text;
+        if((p.executableCode || p.codeExecutionResult) && used.indexOf('code') < 0) used.push('code');
       }
     }
+    if(cand && cand.urlContextMetadata && cand.urlContextMetadata.urlMetadata) used.push('url');
+    if(cand && cand.groundingMetadata) used.push('search');
     if(!textOut){ setStatus('', ''); push('model', t('apierr') + 'empty response', {err:true}); return; }
     var out = parseOut(textOut);
     var heard = out.heard || (input.text ? '' : '');
@@ -778,7 +859,7 @@ function askGemini(input){
     } else {
       push('user', heard || t('voice'), {how:heard ? t('voice') : ''});
     }
-    push('model', out.reply);
+    push('model', out.reply, {tools: used, ms: Date.now() - t0});
     S.msgs[S.msgs.length-2].text = heard || (input.text || '');
     setStatus('');
     speakWithBarge(out.reply);
@@ -835,7 +916,8 @@ function oaiReply(heard){
       model: S.oaiModel || 'gpt-6.1-terra',
       instructions: systemPrompt(),
       input: input,
-      max_output_tokens: 800
+      max_output_tokens: 800,
+      tools: (S.tools === 'search' ? [{type:'web_search'}] : undefined)
     })
   }).then(function(r){
     return r.json().catch(function(){ return {}; }).then(function(d){
@@ -854,6 +936,7 @@ function oaiReply(heard){
 }
 function askOpenAI(input){
   beginTurn();
+  var t0 = Date.now();
   var p = input.audioB64 ? oaiTranscribe(input.audioB64) : Promise.resolve(input.text || '');
   return p.then(function(heard){
     if(!heard) throw new Error(t('tooshort'));
@@ -862,7 +945,7 @@ function askOpenAI(input){
       document.body.classList.remove('busy');
       if(!reply){ setStatus(''); push('model', t('apierr') + 'empty response', {err:true}); return; }
       push('user', heard, {how: input.text ? t('typed') : t('voice')});
-      push('model', reply);
+      push('model', reply, {ms: Date.now() - t0});
       setStatus('');
       speakWithBarge(reply);
     });
@@ -873,6 +956,24 @@ function askOpenAI(input){
     var msg = String((err && err.message) || err);
     if(/fetch|network|Failed/i.test(msg)) msg = t('nonet');
     push('model', msg, {err:true});
+  });
+}
+
+/* ---------- full skill pack (skills.md) ---------- */
+function loadSkills(){
+  if(S.skillsState === 'loading' || S.skillsState === 'ready') return;
+  S.skillsState = 'loading';
+  applyUi();
+  fetch('skills.md', {cache:'force-cache'}).then(function(r){
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    return r.text();
+  }).then(function(txt){
+    S.skillsText = String(txt || '');
+    S.skillsState = S.skillsText.length > 500 ? 'ready' : 'error';
+    applyUi();
+  }).catch(function(){
+    S.skillsState = 'error';
+    applyUi();
   });
 }
 
@@ -935,6 +1036,8 @@ function openSettings(){
   $('bargesel').value = S.barge ? '1' : '0';
   $('provsel').value = S.provider;
   $('oaimodel').value = S.oaiModel;
+  $('toolsel').value = S.tools;
+  $('modesel').value = S.mode;
   $('keyin').value = S.key || '';
   $('modelin').value = S.model;
   $('langsel').value = S.lang;
@@ -948,6 +1051,7 @@ function boot(){
   meterBars();
   applyUi();
   setStatus(t('tap'));
+  if(S.mode === 'full') loadSkills();
 
   $('mic').addEventListener('click', function(){
     if(S.recording){ stopRec(); return; }
@@ -982,6 +1086,10 @@ function boot(){
     S.barge = $('bargesel').value === '1';
     S.provider = $('provsel').value;
     S.oaiModel = $('oaimodel').value.trim() || 'gpt-6.1-terra';
+    S.tools = $('toolsel').value;
+    var newMode = $('modesel').value;
+    if(newMode === 'full' && S.skillsState !== 'ready') loadSkills();
+    S.mode = newMode;
     savePrefs();
     applyUi();
     setStatus(t('keyok'), '');
@@ -1048,6 +1156,9 @@ function boot(){
     state: S,
     barge: function(v){ S.barge = !!v; return S.barge; },
     bargeIn: bargeIn,
+    loadSkills: loadSkills,
+    prompt: function(){ return systemPrompt(); },
+    skillsInfo: function(){ return {mode:S.mode, state:S.skillsState, chars:S.skillsText.length}; },
     setKey: function(k){ S.key = k; applyUi(); return true; },
     clear: function(){ S.msgs = []; renderChat(); }
   };
