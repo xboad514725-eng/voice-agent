@@ -280,7 +280,13 @@ var STR = {
     quota:'الحد المجاني خلص دلوقتي، استنى شوية وجرب تاني.',
     apierr:'حصل خطأ من جوجل: ', 
     stop:'اضغط عشان توقف', clear:'مسح',
-    saved:'تم الحفظ', nokey:'مفيش مفتاح', keyok:'المفتاح محفوظ', switching:'الموديل مشغول دلوقتي، بجرب موديل تاني…', modelchip:'موديل بديل', keyshort:'المفتاح شكله ناقص — كوبيه كله تاني.',
+    saved:'تم الحفظ', nokey:'مفيش مفتاح', keyok:'المفتاح محفوظ',
+    errOffline:'النت واقف على الموبايل. شغّل الداتا أو الواي فاي وجرب تاني.',
+    errTimeout:'الاتصال بطيء وجوجل ماردتش في الوقت. جرب تاني، ولو نتك ضعيف قرّب من الراوتر.',
+    errNet:'مش قادر أوصل لجوجل. لو النت شغال عندك، جرب تاني بعد شوية.',
+    netRetry:'النت بيتلخبط، بحاول تاني…',
+    errBusy:'جوجل مشغولة دلوقتي وكل الموديلات ردت مشغولة. استنى دقيقة وجرب.',
+    errQuota:'خلصت الحصة المجانية دلوقتي. استنى شوية، أو استخدم مفتاح تاني من إعدادات.', switching:'الموديل مشغول دلوقتي، بجرب موديل تاني…', modelchip:'موديل بديل', keyshort:'المفتاح شكله ناقص — كوبيه كله تاني.',
     testing:'بجرب الاتصال...', testok:'الاتصال شغال ✓', testfail:'الاتصال فشل: ',
     copynote:'المفتاح محفوظ في المتصفح بس.',
     bargeLabel:'المقاطعة', bargeOn:'شغال — اقدر اقاطعك وانت بتتكلم', bargeOff:'مقفول — اضغط المايك عشان توقفني',
@@ -319,7 +325,13 @@ var STR = {
     quota:'Free limit reached for now. Wait a bit and retry.',
     apierr:'Google returned an error: ',
     stop:'Tap to stop', clear:'Clear',
-    saved:'Saved', nokey:'No key', keyok:'Key saved', switching:'That model is busy, trying another one…', modelchip:'backup model', keyshort:'That key looks incomplete — copy it again.',
+    saved:'Saved', nokey:'No key', keyok:'Key saved',
+    errOffline:'Your phone is offline. Turn on data or Wi-Fi and try again.',
+    errTimeout:'The connection is slow and Google did not answer in time. Try again; move closer to the router if your signal is weak.',
+    errNet:'I could not reach Google. If your connection is fine, try again in a moment.',
+    netRetry:'The network is flaky, retrying…',
+    errBusy:'Google is busy right now and every model refused. Wait a minute and try again.',
+    errQuota:'Your free quota is used up for now. Wait a bit, or use another key in settings.', switching:'That model is busy, trying another one…', modelchip:'backup model', keyshort:'That key looks incomplete — copy it again.',
     testing:'Testing connection...', testok:'Connection works ✓', testfail:'Connection failed: ',
     copynote:'The key stays in this browser only.',
     bargeLabel:'Interrupting', bargeOn:'On — you can cut me off while I speak', bargeOff:'Off — tap the mic to stop me',
@@ -926,7 +938,9 @@ function buildBody(parts, withThinking, tools, packs, userText){
   contents.push({role:'user', parts: parts});
   var gc = {temperature:0.75, maxOutputTokens:900};
   if(withThinking){ gc.thinkingConfig = {thinkingLevel:'low'}; }
-  var body = {systemInstruction:{parts:[{text:systemPrompt(packs, userText)}]}, contents:contents, generationConfig:gc};
+  var sysText = systemPrompt(packs, userText);
+  S.lastPromptChars = sysText.length;
+  var body = {systemInstruction:{parts:[{text:sysText}]}, contents:contents, generationConfig:gc};
   if(tools && tools.length) body.tools = tools;
   return body;
 }
@@ -960,6 +974,7 @@ function friendlyError(status, data){
 
 function ask(input){
   if(!S.key){ openSettings(); return Promise.resolve(); }
+  if(navigator.onLine === false) setStatus(t('errOffline'), 'warn');
   if(S.busy) return Promise.resolve();
   if(S.provider !== 'gemini') return askOpenAI(input);
   return askGemini(input);
@@ -991,7 +1006,7 @@ function askGemini(input){
 
   function fire(body, url){
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 45000) : 0;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 90000) : 0;
     return fetch(url, {
       method:'POST',
       headers:{'Content-Type':'application/json','x-goog-api-key':S.key},
@@ -1004,12 +1019,13 @@ function askGemini(input){
       });
     }, function(e){
       if(timer) clearTimeout(timer);
-      throw e;
+      return {netError: e};
     });
   }
 
   function attempt(i, url){
     return fire(variants[i], url).then(function(r){
+      if(r.netError) return r;
       // A field this API version does not know (thinkingConfig, tools) is retried in a simpler shape.
       if(!r.res.ok && r.res.status === 400 && i < variants.length - 1){
         var m = JSON.stringify(r.data || {});
@@ -1021,9 +1037,30 @@ function askGemini(input){
     });
   }
   function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+  function logRung(model, r){
+    try{
+      S.rungs = S.rungs || [];
+      var status = r.netError ? ('net:' + ((r.netError && r.netError.name) || 'error')) : r.res.status;
+      var body = '';
+      if(r.data && r.data.error) body = (r.data.error.status || '') + ' ' + String(r.data.error.message || '').slice(0, 160);
+      S.rungs.push({model:model, status:status, body:body});
+      if(S.rungs.length > 6) S.rungs.shift();
+      S.lastError = {where:'model', model:model, status:status, body:body};
+    }catch(e){}
+  }
   function tryModel(mi, retry){
     var url = API + encodeURIComponent(ladder[mi]) + ':generateContent';
     return attempt(0, url).then(function(r){
+      logRung(ladder[mi], r);
+      if(r.netError){
+        var kind = (r.netError && r.netError.name === 'AbortError') ? 'timeout' : 'network';
+        if(retry < 1){
+          setStatus(kind === 'timeout' ? t('netRetry') : t('netRetry'), 'warn');
+          return sleep(1200).then(function(){ return tryModel(mi, retry + 1); });
+        }
+        r.errorKind = kind;
+        return r;
+      }
       var retriable = !r.res.ok && (r.res.status === 429 || r.res.status >= 500);
       if(retriable){
         if(retry < 1){
@@ -1041,10 +1078,18 @@ function askGemini(input){
   return tryModel(0, 0).then(function(r){
     S.busy = false;
     document.body.classList.remove('busy');
-    if(!r.res.ok){
-      var msg = friendlyError(r.res.status, r.data);
+    if(r.errorKind || r.netError){
       setStatus('', '');
-      push('model', msg, {err:true});
+      var kk = r.errorKind || 'network';
+      var detail = (r.netError && r.netError.message) ? ' (' + r.netError.message + ')' : '';
+      push('model', (kk === 'timeout' ? t('errTimeout') : (navigator.onLine === false ? t('errOffline') : t('errNet'))) + detail, {err:true});
+      return;
+    }
+    if(!r.res.ok){
+      var msg = (r.res.status === 429) ? t('errQuota') : (r.res.status >= 500 ? t('errBusy') : friendlyError(r.res.status, r.data));
+      var apiMsg = (r.data && r.data.error && r.data.error.message) ? ' — ' + String(r.data.error.message).slice(0, 120) : '';
+      setStatus('', '');
+      push('model', msg + ' (' + r.res.status + ' ' + r.model + ')' + apiMsg, {err:true});
       return;
     }
     var cand = (r.data.candidates && r.data.candidates[0]) || null;
@@ -1076,8 +1121,10 @@ function askGemini(input){
     S.busy = false;
     document.body.classList.remove('busy');
     setStatus('', '');
-    var msg = (err && err.name === 'AbortError') ? t('nonet') :
-              (/fetch|network|Failed/i.test(String(err && err.message)) ? t('nonet') : String(err && err.message || err));
+    var emsg = String((err && err.message) || err);
+    var msg = (err && err.name === 'AbortError') ? t('errTimeout') :
+              (/failed to fetch|network|load failed/i.test(emsg) ? (navigator.onLine === false ? t('errOffline') : t('errNet')) : emsg);
+    S.lastError = {where:'turn', name:(err && err.name) || '', msg:emsg};
     push('model', msg, {err:true});
   });
 }
@@ -1245,7 +1292,9 @@ function askOpenAI(input){
     document.body.classList.remove('busy');
     setStatus('');
     var msg = String((err && err.message) || err);
-    if(/fetch|network|Failed/i.test(msg)) msg = t('nonet');
+    if(/^(fetch|network|Failed|Load failed)/i.test(msg) || /failed to fetch/i.test(msg)){
+      msg = (navigator.onLine === false) ? t('errOffline') : t('errNet');
+    }
     push('model', msg, {err:true});
   });
 }
@@ -1293,11 +1342,15 @@ function diag(){
     localStorage: lsOk,
     hasKey: !!S.key,
     tts: (S.key && S.provider === 'gemini') ? TTS_MODEL : 'browser',
+    promptChars: S.lastPromptChars || 0,
+    lastError: S.lastError || null,
+    lastRungs: S.rungs || [],
     provider: S.provider,
     model: S.provider === 'openai' ? S.oaiModel : S.model,
     uiLang: S.ui,
     replyLang: S.lang,
     online: navigator.onLine,
+    timeoutSec: 90,
     ua: navigator.userAgent
   };
 }
@@ -1319,6 +1372,14 @@ function diagHtml(){
   h += row('key saved', d.hasKey, d.hasKey);
   h += row('model', d.model);
   h += row('online', d.online, d.online);
+  if(d.promptChars) h += row('prompt chars', d.promptChars);
+  if(d.lastError){
+    var le = d.lastError;
+    h += row('last error', (le.where || '') + ' ' + (le.model || '') + ' ' + (le.status || '') + ' ' + (le.body || le.msg || ''), false);
+  }
+  if(d.lastRungs && d.lastRungs.length){
+    h += row('rungs', d.lastRungs.map(function(x){ return x.model + '=' + x.status; }).join(' | '));
+  }
   h += row('ua', d.ua);
   return h;
 }
