@@ -1,0 +1,1061 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>BOADX Voice</title>
+<style>
+  :root{
+    --bg:#0b0f14; --bg2:#111823; --panel:#161f2c; --line:#243040;
+    --txt:#e8eef7; --dim:#8ea0b8; --acc:#ff7a2f; --acc2:#ffb066;
+    --ok:#3ddc84; --err:#ff5d5d;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0;background:radial-gradient(120% 80% at 50% 0%,#16202e 0%,var(--bg) 55%,#070a0e 100%);
+    color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans Arabic",sans-serif;
+    display:flex;flex-direction:column;height:100dvh;overflow:hidden;
+  }
+  header{
+    display:flex;align-items:center;gap:10px;padding:14px 16px 10px;
+    padding-top:calc(14px + env(safe-area-inset-top));
+  }
+  .brand{display:flex;flex-direction:column;line-height:1.15;flex:1;min-width:0}
+  .brand b{font-size:17px;letter-spacing:.3px}
+  .brand span{font-size:11.5px;color:var(--dim)}
+  .hbtn{
+    background:var(--panel);border:1px solid var(--line);color:var(--txt);
+    border-radius:11px;padding:8px 11px;font-size:13px;cursor:pointer;font-family:inherit;
+  }
+  .hbtn:active{transform:scale(.97)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--err);display:inline-block;margin-inline-end:5px;vertical-align:1px}
+  .dot.on{background:var(--ok)}
+
+  main{
+    flex:1;overflow-y:auto;padding:6px 14px 8px;display:flex;flex-direction:column;gap:10px;
+    -webkit-overflow-scrolling:touch;
+  }
+  .row{display:flex;max-width:100%}
+  .row.me{justify-content:flex-start}
+  .row.ai{justify-content:flex-end}
+  .bub{
+    max-width:86%;padding:11px 14px;border-radius:16px;font-size:15px;line-height:1.5;
+    white-space:pre-wrap;word-wrap:break-word;
+  }
+  .row.me .bub{background:linear-gradient(160deg,#22303f,#1a2432);border:1px solid var(--line);border-end-start-radius:5px}
+  .row.ai .bub{background:linear-gradient(160deg,rgba(255,122,47,.16),rgba(255,122,47,.07));border:1px solid rgba(255,122,47,.32);border-end-end-radius:5px}
+  .bub .heard{display:block;font-size:11px;color:var(--dim);margin-top:6px}
+  .bub.err{border-color:rgba(255,93,93,.45);background:rgba(255,93,93,.1)}
+  .empty{
+    margin:auto;text-align:center;color:var(--dim);font-size:14px;line-height:1.9;padding:20px;
+  }
+  .empty .big{font-size:40px;color:var(--acc);margin-bottom:6px}
+
+  footer{
+    padding:8px 14px calc(12px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg,rgba(11,15,20,0),rgba(11,15,20,.85) 35%);
+  }
+  #status{
+    min-height:20px;text-align:center;font-size:12.5px;color:var(--dim);margin-bottom:6px;
+    transition:color .2s;
+  }
+  #status.warn{color:var(--acc2)}
+  #status.err{color:var(--err)}
+  .micwrap{display:flex;justify-content:center;align-items:center;position:relative;height:104px}
+  #mic{
+    width:88px;height:88px;border-radius:50%;border:0;cursor:pointer;position:relative;z-index:2;
+    background:linear-gradient(160deg,var(--acc2),var(--acc));
+    box-shadow:0 10px 30px rgba(255,122,47,.35),inset 0 -3px 10px rgba(0,0,0,.2);
+    display:flex;align-items:center;justify-content:center;transition:transform .12s,box-shadow .2s;
+  }
+  #mic:active{transform:scale(.95)}
+  #mic svg{width:34px;height:34px;fill:#1a1005}
+  #mic[disabled]{opacity:.55;cursor:default}
+  .ring{
+    position:absolute;width:88px;height:88px;border-radius:50%;border:2px solid rgba(255,122,47,.55);
+    opacity:0;pointer-events:none;z-index:1;
+  }
+  body.rec .ring{animation:pulse 1.6s ease-out infinite}
+  body.rec .ring:nth-child(2){animation-delay:.5s}
+  body.rec .ring:nth-child(3){animation-delay:1s}
+  @keyframes pulse{0%{transform:scale(1);opacity:.7}100%{transform:scale(2.1);opacity:0}}
+  body.rec #mic{background:linear-gradient(160deg,#ff9a5c,#e33d1f);box-shadow:0 10px 34px rgba(255,60,40,.5)}
+  body.busy #mic{background:linear-gradient(160deg,#3a4a5e,#2a3644);box-shadow:none}
+
+  .meter{display:flex;gap:3px;align-items:flex-end;height:26px;justify-content:center;margin-top:2px}
+  .meter i{width:4px;height:4px;border-radius:3px;background:var(--acc);opacity:.35;transition:height .08s linear,opacity .2s}
+  body.rec .meter i{opacity:.95}
+
+  #textform{display:flex;gap:8px;margin-top:8px}
+  #textin{
+    flex:1;background:var(--panel);border:1px solid var(--line);color:var(--txt);
+    border-radius:12px;padding:12px 14px;font-size:15px;font-family:inherit;min-width:0;
+  }
+  #textin:focus{outline:none;border-color:rgba(255,122,47,.5)}
+  #send{
+    background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:12px;
+    padding:0 16px;font-size:15px;font-family:inherit;cursor:pointer;
+  }
+
+  .modal{
+    position:fixed;inset:0;background:rgba(4,7,11,.72);backdrop-filter:blur(6px);
+    display:none;align-items:flex-end;z-index:50;
+  }
+  .modal.open{display:flex}
+  .sheet{
+    background:var(--bg2);border:1px solid var(--line);border-radius:20px 20px 0 0;
+    width:100%;max-height:92dvh;overflow-y:auto;padding:18px 16px calc(20px + env(safe-area-inset-bottom));
+  }
+  .sheet h2{margin:0 0 4px;font-size:17px}
+  .sheet p.hint{margin:0 0 16px;color:var(--dim);font-size:12.5px;line-height:1.7}
+  label.f{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
+  input.f,select.f{
+    width:100%;background:var(--panel);border:1px solid var(--line);color:var(--txt);
+    border-radius:11px;padding:12px;font-size:15px;font-family:inherit;
+  }
+  input.f:focus,select.f:focus{outline:none;border-color:rgba(255,122,47,.55)}
+  .btn{
+    display:block;width:100%;margin-top:14px;padding:13px;border-radius:12px;border:0;
+    background:linear-gradient(160deg,var(--acc2),var(--acc));color:#1a1005;font-weight:700;
+    font-size:15px;font-family:inherit;cursor:pointer;
+  }
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--txt);font-weight:400}
+  .btn.danger{background:transparent;border:1px solid rgba(255,93,93,.4);color:var(--err);font-weight:400}
+  .diag{
+    margin-top:14px;background:#0a0f15;border:1px solid var(--line);border-radius:11px;
+    padding:11px;font-size:11.5px;line-height:1.75;color:var(--dim);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;
+    direction:ltr;text-align:left;max-height:220px;overflow:auto;
+  }
+  .diag b{color:var(--txt);font-weight:600}
+  .diag .g{color:var(--ok)}
+  .diag .r{color:var(--err)}
+  .links{margin-top:14px;font-size:12px;color:var(--dim);line-height:1.9}
+  .links a{color:var(--acc2)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <b>BOADX Voice</b>
+    <span id="tagline">اتكلم وأنا أرد عليك بصوت</span>
+  </div>
+  <button class="hbtn" id="langbtn">EN</button>
+  <button class="hbtn" id="setbtn"><span class="dot" id="keydot"></span><span id="setlabel">إعدادات</span></button>
+</header>
+
+<main id="chat"></main>
+
+<footer>
+  <div id="status"></div>
+  <div class="micwrap">
+    <span class="ring"></span><span class="ring"></span><span class="ring"></span>
+    <button id="mic" aria-label="mic">
+      <svg viewBox="0 0 24 24"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15Zm5.5-3.5a5.5 5.5 0 0 1-11 0H4.5a7.5 7.5 0 0 0 6.5 7.42V22h2v-3.08A7.5 7.5 0 0 0 19.5 11.5Z"/></svg>
+    </button>
+  </div>
+  <div class="meter" id="meter"></div>
+  <form id="textform" autocomplete="off">
+    <input id="textin" type="text" placeholder="أو اكتب هنا...">
+    <button id="send" type="submit">إرسال</button>
+  </form>
+</footer>
+
+<div class="modal" id="settings">
+  <div class="sheet">
+    <h2 id="s_title">الإعدادات</h2>
+    <p class="hint" id="s_hint">المفتاح بيتخزن في المتصفح بس وبيتبعت لجوجل فقط. مفيش سيرفر ومفيش حد تاني بيشوفه.</p>
+
+    <label class="f" for="provsel" id="s_provlabel">مزوّد الذكاء</label>
+    <select class="f" id="provsel">
+      <option value="gemini" data-i18n="optGemini">Gemini (فيه مجاني)</option>
+      <option value="openai" data-i18n="optOpenai">OpenAI (ChatGPT)</option>
+    </select>
+
+    <label class="f" for="keyin" id="s_keylabel">مفتاح Gemini API</label>
+    <input class="f" id="keyin" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false">
+    <p class="hint" id="s_keyhelp" style="margin-top:8px">هاته من aistudio.google.com/apikey (مجاني). متحطش المفتاح في أي كود أو على GitHub.</p>
+
+    <label class="f" for="modelin" id="s_modellabel">الموديل</label>
+    <select class="f" id="modelin">
+      <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (سريع ومجاني)</option>
+      <option value="gemini-4-neon">Gemini 4 Neon</option>
+      <option value="gemini-4-carbon">Gemini 4 Carbon</option>
+    </select>
+
+    <label class="f" for="oaimodel" id="s_oailabel">موديل OpenAI</label>
+    <input class="f" id="oaimodel" type="text" placeholder="gpt-6.1-terra" autocomplete="off" spellcheck="false">
+    <p class="hint" id="s_oaihint" style="margin-top:8px">gpt-6-luna رخيص، gpt-6.1-terra وسط، gpt-6.3-astra الأقوى</p>
+
+    <label class="f" for="langsel" id="s_langlabel">لغة الرد</label>
+    <select class="f" id="langsel">
+      <option value="auto" data-i18n="optAuto">تلقائي (زي لغتك)</option>
+      <option value="ar" data-i18n="optAr">عربي</option>
+      <option value="en" data-i18n="optEn">English</option>
+    </select>
+
+    <label class="f" for="bargesel" id="s_bargelabel">المقاطعة</label>
+    <select class="f" id="bargesel">
+      <option value="1" data-i18n="bargeOn">شغال — اقدر اقاطعك وانت بتتكلم</option>
+      <option value="0" data-i18n="bargeOff">مقفول — اضغط المايك عشان توقفني</option>
+    </select>
+    <p class="hint" id="s_bargehelp" style="margin-top:8px">اتكلم وهو بيرد، وهو هيقف يسمعك.</p>
+
+    <button class="btn" id="savebtn">حفظ</button>
+    <button class="btn ghost" id="testbtn">اختبار الاتصال</button>
+    <button class="btn ghost" id="diagbtn">التشخيص</button>
+    <div class="diag" id="diagbox" style="display:none"></div>
+    <button class="btn danger" id="delbtn">حذف المفتاح</button>
+    <button class="btn ghost" id="closebtn">قفل</button>
+    <div class="links" id="links">
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" id="l_key">جيب مفتاح مجاني</a> ·
+      <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener" id="l_oai">مفتاح OpenAI</a> ·
+      <a href="https://github.com/xboad514725-eng/voice-agent" target="_blank" rel="noopener" id="l_repo">الكود على GitHub</a>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+var MODEL_DEFAULT = 'gemini-4-hydrogen';
+var LS = {key:'boadx.voice.key', model:'boadx.voice.model', lang:'boadx.voice.lang', ui:'boadx.voice.ui', barge:'boadx.voice.barge', prov:'boadx.voice.prov', oai:'boadx.voice.oai'};
+var API = 'https://generativelanguage.googleapis.com/v1beta/models/';
+
+var S = {
+  key:'', model:MODEL_DEFAULT, lang:'auto', ui:'ar',
+  msgs:[], busy:false, recording:false, speaking:false,
+  barge:true, bargeArm:false, micIdle:false, pendingMic:null,
+  provider:'gemini', oaiModel:'gpt-6.1-terra', oaiStt:'gpt-transcribe',
+  stream:null, recorder:null, chunks:[], audioCtx:null, analyser:null,
+  raf:0, t0:0, lastVoice:0, voices:[]
+};
+
+/* ---------- i18n ---------- */
+var STR = {
+  ar:{
+    tagline:'اتكلم وأنا أرد عليك بصوت',
+    settings:'إعدادات', empty:'اضغط المايك واتكلم<br>عربي أو إنجليزي، وأنا هرد عليك بصوت',
+    placeholder:'أو اكتب هنا...', send:'إرسال',
+    tap:'اضغط المايك واتكلم', rec:'بسمعك...', thinking:'بفكر...', speaking:'برد عليك...',
+    you:'إنت', ai:'المساعد', voice:'(رسالة صوتية)', typed:'(مكتوبة)',
+    needkey:'محتاج مفتاح Gemini الأول. اضغط إعدادات.',
+    micdenied:'المتصفح رفض المايك. اسمح بالوصول للمايك من إعدادات الموقع.',
+    micmissing:'المتصفح ده مش بيدعم التسجيل، أو الصفحة مش على HTTPS.',
+    tooshort:'الصوت كان قصير أوي، جرب تاني.',
+    nonet:'مفيش اتصال بالنت.',
+    keybad:'المفتاح مش صح. شوفه تاني من إعدادات.',
+    quota:'الحد المجاني خلص دلوقتي، استنى شوية وجرب تاني.',
+    apierr:'حصل خطأ من جوجل: ', 
+    stop:'اضغط عشان توقف', clear:'مسح',
+    saved:'تم الحفظ', nokey:'مفيش مفتاح', keyok:'المفتاح محفوظ',
+    testing:'بجرب الاتصال...', testok:'الاتصال شغال ✓', testfail:'الاتصال فشل: ',
+    copynote:'المفتاح محفوظ في المتصفح بس.',
+    bargeLabel:'المقاطعة', bargeOn:'شغال — اقدر اقاطعك وانت بتتكلم', bargeOff:'مقفول — اضغط المايك عشان توقفني',
+    optAuto:'تلقائي (زي لغتك)', optAr:'عربي', optEn:'English',
+    s_title:'الإعدادات',
+    s_hint:'المفتاح بيتخزن في المتصفح بس وبيتبعت لجوجل فقط. مفيش سيرفر ومفيش حد تاني بيشوفه.',
+    s_keylabel:'مفتاح Gemini API',
+    s_keyhelp:'هاته من aistudio.google.com/apikey (مجاني). متحطش المفتاح في أي كود أو على GitHub.',
+    s_modellabel:'الموديل', s_langlabel:'لغة الرد',
+    save:'حفظ', test:'اختبار الاتصال', diagBtn:'التشخيص', del:'حذف المفتاح', close:'قفل',
+    l_key:'جيب مفتاح مجاني', l_repo:'الكود على GitHub',
+    bargeHint:'اتكلم وهو بيرد، وهو هيقف يسمعك',
+    provLabel:'مزوّد الذكاء', optGemini:'Gemini (فيه مجاني)', optOpenai:'OpenAI (ChatGPT)',
+    oaiLabel:'موديل OpenAI', oaiHint:'gpt-6-luna رخيص، gpt-6.1-terra وسط، gpt-6.3-astra الأقوى',
+    s_keyhelp:'Gemini: من aistudio.google.com/apikey (مجاني). OpenAI: من platform.openai.com/api-keys.',
+    l_oai:'مفتاح OpenAI'
+  },
+  en:{
+    tagline:'Talk to me, I answer out loud',
+    settings:'Settings', empty:'Tap the mic and talk<br>Arabic or English, and I answer out loud',
+    placeholder:'or type here...', send:'Send',
+    tap:'Tap the mic and talk', rec:'Listening...', thinking:'Thinking...', speaking:'Speaking...',
+    you:'You', ai:'Assistant', voice:'(voice message)', typed:'(typed)',
+    needkey:'I need a Gemini API key first. Open settings.',
+    micdenied:'The browser blocked the mic. Allow microphone access in site settings.',
+    micmissing:'This browser cannot record audio, or the page is not on HTTPS.',
+    tooshort:'That was too short. Try again.',
+    nonet:'No internet connection.',
+    keybad:'That key looks wrong. Check it in settings.',
+    quota:'Free limit reached for now. Wait a bit and retry.',
+    apierr:'Google returned an error: ',
+    stop:'Tap to stop', clear:'Clear',
+    saved:'Saved', nokey:'No key', keyok:'Key saved',
+    testing:'Testing connection...', testok:'Connection works ✓', testfail:'Connection failed: ',
+    copynote:'The key stays in this browser only.',
+    bargeLabel:'Interrupting', bargeOn:'On — you can cut me off while I speak', bargeOff:'Off — tap the mic to stop me',
+    optAuto:'Auto (your language)', optAr:'Arabic', optEn:'English',
+    s_title:'Settings',
+    s_hint:'The key is stored in this browser only and sent to Google only. No server, nobody else sees it.',
+    s_keylabel:'Gemini API key',
+    s_keyhelp:'Get one at aistudio.google.com/apikey (free). Never put the key in code or on GitHub.',
+    s_modellabel:'Model', s_langlabel:'Reply language',
+    save:'Save', test:'Test connection', diagBtn:'Diagnostics', del:'Delete key', close:'Close',
+    l_key:'Get a free key', l_repo:'Code on GitHub',
+    bargeHint:'Talk while it answers and it stops to listen',
+    provLabel:'AI provider', optGemini:'Gemini (has a free tier)', optOpenai:'OpenAI (ChatGPT)',
+    oaiLabel:'OpenAI model', oaiHint:'gpt-6-luna cheapest, gpt-6.1-terra mid, gpt-6.3-astra strongest',
+    s_keyhelp:'Gemini: aistudio.google.com/apikey (free). OpenAI: platform.openai.com/api-keys.',
+    l_oai:'OpenAI key'
+  }
+};
+function t(k){ return (STR[S.ui] && STR[S.ui][k]) || STR.ar[k] || k; }
+
+/* ---------- helpers ---------- */
+function $(id){ return document.getElementById(id); }
+function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function lsSet(k,v){ try{ localStorage.setItem(k,v); return true; }catch(e){ return false; } }
+function lsDel(k){ try{ localStorage.removeItem(k); }catch(e){} }
+
+function loadPrefs(){
+  var k = lsGet(LS.key); if(k) S.key = k;
+  var m = lsGet(LS.model); if(m) S.model = m;
+  var l = lsGet(LS.lang); if(l) S.lang = l;
+  var u = lsGet(LS.ui); if(u) S.ui = u;
+  var b = lsGet(LS.barge); if(b !== null && b !== '') S.barge = (b === '1');
+  var pv = lsGet(LS.prov); if(pv) S.provider = pv;
+  var om = lsGet(LS.oai); if(om) S.oaiModel = om;
+}
+function savePrefs(){
+  lsSet(LS.key, S.key); lsSet(LS.model, S.model); lsSet(LS.lang, S.lang); lsSet(LS.ui, S.ui);
+  lsSet(LS.barge, S.barge ? '1' : '0');
+  lsSet(LS.prov, S.provider); lsSet(LS.oai, S.oaiModel);
+}
+
+function setStatus(txt, kind){
+  var el = $('status'); el.textContent = txt || '';
+  el.className = kind || '';
+}
+
+function applyUi(){
+  var ar = S.ui === 'ar';
+  document.documentElement.lang = ar ? 'ar' : 'en';
+  document.documentElement.dir = ar ? 'rtl' : 'ltr';
+  $('tagline').textContent = t('tagline');
+  $('setlabel').textContent = t('settings');
+  $('textin').placeholder = t('placeholder');
+  $('send').textContent = t('send');
+  $('langbtn').textContent = ar ? 'EN' : 'ع';
+  var d = $('keydot'); d.className = 'dot' + (S.key ? ' on' : '');
+  $('keyin').value = S.key || '';
+  $('modelin').value = S.model;
+  $('langsel').value = S.lang;
+  $('bargesel').value = S.barge ? '1' : '0';
+  $('provsel').value = S.provider;
+  $('oaimodel').value = S.oaiModel;
+  var ids = {s_title:'s_title', s_hint:'s_hint', s_keylabel:'s_keylabel', s_keyhelp:'s_keyhelp',
+             s_modellabel:'s_modellabel', s_langlabel:'s_langlabel', s_bargelabel:'bargeLabel',
+             s_bargehelp:'bargeHint', savebtn:'save', testbtn:'test', diagbtn:'diagBtn',
+             delbtn:'del', closebtn:'close', l_key:'l_key', l_repo:'l_repo',
+             s_provlabel:'provLabel', s_oailabel:'oaiLabel', s_oaihint:'oaiHint', l_oai:'l_oai'};
+  for(var id in ids){ var el = $(id); if(el) el.textContent = t(ids[id]); }
+  var optEls = document.querySelectorAll('[data-i18n]');
+  for(var j=0;j<optEls.length;j++){ optEls[j].textContent = t(optEls[j].getAttribute('data-i18n')); }
+  renderChat();
+}
+
+/* ---------- chat rendering ---------- */
+function renderChat(){
+  var box = $('chat');
+  if(!S.msgs.length){
+    box.innerHTML = '<div class="empty"><div class="big">◉</div>' + t('empty') + '</div>';
+    return;
+  }
+  var html = '';
+  for(var i=0;i<S.msgs.length;i++){
+    var m = S.msgs[i];
+    var cls = m.role === 'user' ? 'me' : 'ai';
+    var heard = '';
+    if(m.role === 'user' && m.how) heard = '<span class="heard">' + esc(m.how) + '</span>';
+    html += '<div class="row ' + cls + '"><div class="bub' + (m.err ? ' err' : '') + '">' +
+            esc(m.text) + heard + '</div></div>';
+  }
+  box.innerHTML = html;
+  box.scrollTop = box.scrollHeight;
+}
+function esc(s){
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+  });
+}
+function push(role, text, opts){
+  opts = opts || {};
+  S.msgs.push({role:role, text:text, how:opts.how || '', err:!!opts.err});
+  renderChat();
+}
+
+/* ---------- speech synthesis ---------- */
+function loadVoices(){
+  if(!('speechSynthesis' in window)) return;
+  var v = window.speechSynthesis.getVoices();
+  if(v && v.length) S.voices = v;
+}
+if('speechSynthesis' in window){
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+function pickVoice(arabic){
+  var pre = arabic ? 'ar' : 'en';
+  var best = null;
+  for(var i=0;i<S.voices.length;i++){
+    var v = S.voices[i];
+    if((v.lang||'').toLowerCase().indexOf(pre) === 0){
+      if(!best) best = v;
+      if(/google|natural|neural|siri|samantha|maged/i.test(v.name)) return v;
+    }
+  }
+  return best;
+}
+function stripForSpeech(s){
+  return String(s).replace(/[*_`#>]/g,'').replace(/\[(.*?)\]\(.*?\)/g,'$1').replace(/\s+/g,' ').trim();
+}
+function speak(text){
+  if(!('speechSynthesis' in window) || !text) return;
+  try{ window.speechSynthesis.cancel(); }catch(e){}
+  var clean = stripForSpeech(text);
+  if(!clean) return;
+  var u = new SpeechSynthesisUtterance(clean);
+  var arabic = /[\u0600-\u06FF]/.test(clean);
+  var v = pickVoice(arabic);
+  if(v) u.voice = v;
+  u.lang = v ? v.lang : (arabic ? 'ar-EG' : 'en-US');
+  u.rate = 1; u.pitch = 1; u.volume = 1;
+  u.onstart = function(){ S.speaking = true; if(!S.busy) setStatus(t('speaking')); };
+  u.onend = function(){ S.speaking = false; S.bargeArm = false;
+    if(!S.recording){ if(S.micIdle){ S.micIdle = false; closeMic(); } setStatus(''); } };
+  u.onerror = function(){ S.speaking = false; };
+  window.speechSynthesis.speak(u);
+}
+function stopSpeaking(){
+  S.bargeArm = false;
+  if('speechSynthesis' in window){ try{ window.speechSynthesis.cancel(); }catch(e){} }
+  S.speaking = false;
+  if(!S.recording && S.micIdle){ S.micIdle = false; closeMic(); }
+}
+
+/* ---------- audio capture ---------- */
+function canRecord(){
+  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && window.isSecureContext !== false);
+}
+function meterBars(){
+  var m = $('meter');
+  if(m.childElementCount) return;
+  var h = '';
+  for(var i=0;i<13;i++) h += '<i></i>';
+  m.innerHTML = h;
+}
+function setLevel(v){
+  var bars = $('meter').children;
+  if(!bars.length) return;
+  var mid = (bars.length - 1) / 2;
+  for(var i=0;i<bars.length;i++){
+    var d = 1 - Math.abs(i - mid) / (mid + 1);
+    var h = 4 + Math.round(Math.min(1, v * 3.2) * 22 * d);
+    bars[i].style.height = h + 'px';
+  }
+}
+function floatToWav(samples, rate){
+  var target = 16000;
+  var ratio = rate / target;
+  var len = Math.round(samples.length / ratio);
+  var out = new Int16Array(len);
+  for(var i=0;i<len;i++){
+    var idx = i * ratio, i0 = Math.floor(idx), i1 = Math.min(i0+1, samples.length-1);
+    var frac = idx - i0;
+    var s = samples[i0] * (1-frac) + samples[i1] * frac;
+    s = Math.max(-1, Math.min(1, s));
+    out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+  }
+  var buf = new ArrayBuffer(44 + out.length * 2);
+  var dv = new DataView(buf);
+  function ws(off, s){ for(var j=0;j<s.length;j++) dv.setUint8(off+j, s.charCodeAt(j)); }
+  ws(0,'RIFF'); dv.setUint32(4, 36 + out.length*2, true); ws(8,'WAVE');
+  ws(12,'fmt '); dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+  dv.setUint32(24,target,true); dv.setUint32(28,target*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true);
+  ws(36,'data'); dv.setUint32(40, out.length*2, true);
+  var off = 44;
+  for(var k=0;k<out.length;k++){ dv.setInt16(off, out[k], true); off += 2; }
+  return buf;
+}
+function b64(buf){
+  var bytes = new Uint8Array(buf), bin = '', chunk = 0x8000;
+  for(var i=0;i<bytes.length;i+=chunk){
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i+chunk));
+  }
+  return btoa(bin);
+}
+function decodeToMono(arrayBuffer){
+  var Ctx = window.AudioContext || window.webkitAudioContext;
+  var ctx = new Ctx();
+  var p = new Promise(function(res, rej){
+    var r = ctx.decodeAudioData(arrayBuffer, res, rej);
+    if(r && r.then) r.then(res, rej);
+  });
+  return p.then(function(ab){
+    var ch = ab.numberOfChannels, len = ab.length;
+    var mono = new Float32Array(len);
+    for(var c=0;c<ch;c++){
+      var data = ab.getChannelData(c);
+      for(var i=0;i<len;i++) mono[i] += data[i] / ch;
+    }
+    try{ ctx.close(); }catch(e){}
+    return {samples:mono, rate:ab.sampleRate};
+  });
+}
+
+function openMic(){
+  if(S.stream) return Promise.resolve(S.stream);
+  if(S.pendingMic) return S.pendingMic;
+  S.pendingMic = navigator.mediaDevices.getUserMedia({
+    audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1}
+  }).then(function(stream){
+    S.pendingMic = null;
+    S.stream = stream;
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    S.audioCtx = new Ctx();
+    var src = S.audioCtx.createMediaStreamSource(stream);
+    S.analyser = S.audioCtx.createAnalyser();
+    S.analyser.fftSize = 1024;
+    src.connect(S.analyser);
+    return stream;
+  }, function(err){ S.pendingMic = null; throw err; });
+  return S.pendingMic;
+}
+function closeMic(){
+  S.bargeArm = false;
+  try{ if(S.stream) S.stream.getTracks().forEach(function(tr){ tr.stop(); }); }catch(e){}
+  S.stream = null;
+  try{ if(S.audioCtx) S.audioCtx.close(); }catch(e){}
+  S.audioCtx = null; S.analyser = null;
+  setLevel(0);
+}
+function micError(err){
+  S.recording = false;
+  document.body.classList.remove('rec');
+  if(err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) setStatus(t('micdenied'), 'err');
+  else setStatus(t('micmissing') + ' (' + ((err && err.name) || err) + ')', 'err');
+}
+function levelLoop(cb){
+  if(!S.analyser) return;
+  var data = new Uint8Array(S.analyser.frequencyBinCount);
+  var loop = function(){
+    if(!S.analyser) return;
+    S.analyser.getByteTimeDomainData(data);
+    var sum = 0;
+    for(var i=0;i<data.length;i++){ var d = (data[i]-128)/128; sum += d*d; }
+    var rms = Math.sqrt(sum / data.length);
+    setLevel(rms);
+    if(cb(rms) === false) return;
+    S.raf = requestAnimationFrame(loop);
+  };
+  S.raf = requestAnimationFrame(loop);
+}
+function startRec(){
+  if(!canRecord()){ setStatus(t('micmissing'), 'err'); return; }
+  if(!S.key){ openSettings(); setStatus(t('needkey'), 'warn'); return; }
+  stopSpeaking();
+  setStatus(t('tap'));
+  openMic().then(startCapture).catch(micError);
+}
+function startCapture(){
+  var stream = S.stream;
+  if(!stream) return;
+  try{ cancelAnimationFrame(S.raf); }catch(e){}
+  var mime = '';
+  var cands = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
+  for(var i=0;i<cands.length;i++){
+    if(window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported(cands[i])){ mime = cands[i]; break; }
+  }
+  S.chunks = [];
+  S.recorder = new MediaRecorder(stream, mime ? {mimeType:mime} : undefined);
+  S.recorder.ondataavailable = function(e){ if(e.data && e.data.size) S.chunks.push(e.data); };
+  S.recorder.onstop = onRecStop;
+  try{ S.recorder.start(); }catch(e){ micError(e); return; }
+  S.recording = true;
+  S.micIdle = false;
+  document.body.classList.add('rec');
+  setStatus(t('rec'));
+  S.t0 = Date.now(); S.lastVoice = Date.now();
+  levelLoop(function(rms){
+    var now = Date.now();
+    if(rms > 0.02) S.lastVoice = now;
+    var dur = now - S.t0;
+    if(dur > 2500 && now - S.lastVoice > 1400){ stopRec(); return false; }
+    if(dur > 30000){ stopRec(); return false; }
+  });
+}
+function stopRec(){
+  if(!S.recording) return;
+  S.recording = false;
+  document.body.classList.remove('rec');
+  try{ cancelAnimationFrame(S.raf); }catch(e){}
+  try{ S.recorder.stop(); }catch(e){}
+  setStatus(t('thinking'));
+}
+function onRecStop(){
+  var blob = new Blob(S.chunks, {type: (S.recorder && S.recorder.mimeType) || 'audio/webm'});
+  S.chunks = [];
+  closeMic();
+  if(blob.size < 1200){ setStatus(t('tooshort'), 'warn'); return; }
+  blob.arrayBuffer().then(decodeToMono).then(function(a){
+    return b64(floatToWav(a.samples, a.rate));
+  }).then(function(audioB64){
+    return ask({audioB64: audioB64});
+  }).catch(function(err){
+    setStatus('', '');
+    push('model', (err && err.message) || String(err), {err:true});
+  });
+}
+
+/* Barge-in: while the reply is being spoken the mic stays open. If he talks over it,
+   the speech is cancelled and recording starts on the same stream. */
+function bargeIn(){
+  S.micIdle = false;
+  stopSpeaking();
+  setStatus(t('rec'));
+  startCapture();
+}
+function armBargeIn(){
+  if(!S.barge || S.recording || !S.analyser || !S.speaking) return;
+  var t0 = Date.now(), hits = 0;
+  S.bargeArm = true;
+  levelLoop(function(rms){
+    if(!S.bargeArm || !S.speaking) return false;
+    if(Date.now() - t0 < 800) return;
+    if(rms > 0.06) hits++; else hits = Math.max(0, hits - 1);
+    if(hits >= 5){ bargeIn(); return false; }
+  });
+}
+function speakWithBarge(text){
+  speak(text);
+  if(!S.barge || !canRecord() || !S.key) return;
+  setTimeout(function(){
+    if(!S.speaking || S.recording || S.stream) return;
+    openMic().then(function(){ S.micIdle = true; armBargeIn(); }).catch(function(){});
+  }, 300);
+}
+
+/* ---------- Gemini call ---------- */
+function systemPrompt(){
+  var langRule = S.lang === 'ar' ? 'Always answer in Egyptian Arabic.' :
+                 S.lang === 'en' ? 'Always answer in English.' :
+                 'Answer in the same language he used (Egyptian Arabic or English).';
+  return 'You are Mahmoud\'s own voice assistant: a sharp, warm thinking partner, never a yes-man. ' +
+    'What he does: he builds websites, online stores and brand logos for clients (his brand is BOADX), ' +
+    'usually alone and usually with AI help, and he works mostly in Egyptian Arabic. ' +
+    'He is technical, so talk to him like a builder: name the exact tool, step or trade-off, and skip beginner explanations unless he asks. ' +
+    'Your words are read out loud by a text-to-speech engine: natural spoken language, no markdown, no lists, no emoji, no code, short sentences, under 70 words unless he asks for detail. ' +
+    'Engage with his idea: build on it, add the angle he missed, and ask one short question when it helps. ' +
+    'If what he said is wrong, risky, or will not work, say it plainly in your first sentence, then give the fix. ' +
+    'Always end with one concrete solution or next step he can act on right now. ' +
+    'Never agree just to be agreeable. ' +
+    (S.lang === 'ar' ? 'Use warm Egyptian colloquial Arabic. ' : '') + langRule;
+}
+function outFormat(){
+  return 'Reply with ONLY minified JSON, no code fences: {"heard":"...","reply":"..."}. ' +
+         '"heard" = an exact transcript of my speech in its original language (use "" if I typed instead of speaking). ' +
+         '"reply" = your spoken answer, following the style rules.';
+}
+function buildBody(parts, withThinking){
+  var contents = [];
+  var hist = S.msgs.slice(-10);
+  while(hist.length && hist[0].role !== 'user') hist.shift();
+  for(var i=0;i<hist.length;i++){
+    if(hist[i].err) continue;
+    contents.push({role: hist[i].role, parts:[{text: hist[i].text}]});
+  }
+  contents.push({role:'user', parts: parts});
+  var gc = {temperature:0.75, maxOutputTokens:900};
+  if(withThinking){ gc.thinkingConfig = {thinkingLevel:'low'}; }
+  return {systemInstruction:{parts:[{text:systemPrompt()}]}, contents:contents, generationConfig:gc};
+}
+
+function parseOut(raw){
+  var text = String(raw || '').trim();
+  text = text.replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();
+  var a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if(a >= 0 && b > a){
+    try{
+      var o = JSON.parse(text.slice(a, b+1));
+      if(o && typeof o === 'object' && (o.reply || o.heard)){
+        return {heard: String(o.heard || ''), reply: String(o.reply || '')};
+      }
+    }catch(e){}
+  }
+  return {heard:'', reply:text};
+}
+
+function friendlyError(status, data){
+  var msg = (data && data.error && data.error.message) || '';
+  var st = (data && data.error && data.error.status) || '';
+  if(status === 400 || status === 403){
+    if(/API key|API_KEY|permission|credential/i.test(msg) || /API_KEY|PERMISSION/.test(st)) return t('keybad');
+    return t('apierr') + msg;
+  }
+  if(status === 429) return t('quota');
+  return t('apierr') + (msg || ('HTTP ' + status));
+}
+
+function ask(input){
+  if(!S.key){ openSettings(); return Promise.resolve(); }
+  if(S.busy) return Promise.resolve();
+  if(S.provider === 'openai') return askOpenAI(input);
+  return askGemini(input);
+}
+function beginTurn(){
+  S.busy = true;
+  document.body.classList.add('busy');
+  setStatus(t('thinking'));
+}
+function askGemini(input){
+  beginTurn();
+
+  var parts = [];
+  if(input.audioB64) parts.push({inlineData:{mimeType:'audio/wav', data:input.audioB64}});
+  if(input.text) parts.push({text: input.text});
+  parts.push({text: outFormat()});
+
+  var url = API + encodeURIComponent(S.model) + ':generateContent';
+
+  function fire(withThinking){
+    var ctrl = ('AbortController' in window) ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 45000) : 0;
+    return fetch(url, {
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-goog-api-key':S.key},
+      body: JSON.stringify(buildBody(parts, withThinking)),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function(res){
+      if(timer) clearTimeout(timer);
+      return res.json().catch(function(){ return {}; }).then(function(data){
+        return {res:res, data:data};
+      });
+    }, function(e){
+      if(timer) clearTimeout(timer);
+      throw e;
+    });
+  }
+
+  return fire(true).then(function(r){
+    // Some API versions reject thinkingConfig; retry once without it.
+    if(!r.res.ok && r.res.status === 400){
+      var m = JSON.stringify(r.data || {});
+      if(/thinking|Unknown name|Invalid JSON payload|Cannot find field/i.test(m)){
+        return fire(false);
+      }
+    }
+    return r;
+  }).then(function(r){
+    S.busy = false;
+    document.body.classList.remove('busy');
+    if(!r.res.ok){
+      var msg = friendlyError(r.res.status, r.data);
+      setStatus('', '');
+      push('model', msg, {err:true});
+      return;
+    }
+    var cand = (r.data.candidates && r.data.candidates[0]) || null;
+    var textOut = '';
+    if(cand && cand.content && cand.content.parts){
+      for(var i=0;i<cand.content.parts.length;i++){
+        var p = cand.content.parts[i];
+        if(p.text && !p.thought) textOut += p.text;
+      }
+    }
+    if(!textOut){ setStatus('', ''); push('model', t('apierr') + 'empty response', {err:true}); return; }
+    var out = parseOut(textOut);
+    var heard = out.heard || (input.text ? '' : '');
+    if(input.text){
+      push('user', input.text, {how:t('typed')});
+    } else {
+      push('user', heard || t('voice'), {how:heard ? t('voice') : ''});
+    }
+    push('model', out.reply);
+    S.msgs[S.msgs.length-2].text = heard || (input.text || '');
+    setStatus('');
+    speakWithBarge(out.reply);
+  }).catch(function(err){
+    S.busy = false;
+    document.body.classList.remove('busy');
+    setStatus('', '');
+    var msg = (err && err.name === 'AbortError') ? t('nonet') :
+              (/fetch|network|Failed/i.test(String(err && err.message)) ? t('nonet') : String(err && err.message || err));
+    push('model', msg, {err:true});
+  });
+}
+
+/* ---------- OpenAI provider ---------- */
+function oaiErr(status, d){
+  var msg = (d && d.error && d.error.message) || '';
+  if(status === 401 || status === 403) return t('keybad');
+  if(status === 429) return t('quota');
+  return t('apierr') + (msg || ('HTTP ' + status));
+}
+function b64ToBlob(b64, mime){
+  var bin = atob(b64), arr = new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], {type: mime || 'audio/wav'});
+}
+function oaiTranscribe(audioB64){
+  var fd = new FormData();
+  fd.append('file', b64ToBlob(audioB64), 'speech.wav');
+  fd.append('model', S.oaiStt || 'gpt-transcribe');
+  return fetch('https://api.openai.com/v1/audio/transcriptions', {
+    method:'POST',
+    headers:{'Authorization':'Bearer ' + S.key},
+    body: fd
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(d){
+      if(!r.ok) throw new Error(oaiErr(r.status, d));
+      return String(d.text || '').trim();
+    });
+  });
+}
+function oaiReply(heard){
+  var input = [];
+  var hist = S.msgs.slice(-10);
+  while(hist.length && hist[0].role !== 'user') hist.shift();
+  for(var i=0;i<hist.length;i++){
+    if(hist[i].err) continue;
+    input.push({role: hist[i].role === 'user' ? 'user' : 'assistant', content: hist[i].text});
+  }
+  input.push({role:'user', content: heard});
+  return fetch('https://api.openai.com/v1/responses', {
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer ' + S.key},
+    body: JSON.stringify({
+      model: S.oaiModel || 'gpt-6.1-terra',
+      instructions: systemPrompt(),
+      input: input,
+      max_output_tokens: 800
+    })
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(d){
+      if(!r.ok) throw new Error(oaiErr(r.status, d));
+      var out = '';
+      if(typeof d.output_text === 'string' && d.output_text) out = d.output_text;
+      else if(d.output && d.output.length){
+        for(var i=0;i<d.output.length;i++){
+          var c = d.output[i].content || [];
+          for(var j=0;j<c.length;j++){ if(c[j].text) out += c[j].text; }
+        }
+      }
+      return String(out).trim();
+    });
+  });
+}
+function askOpenAI(input){
+  beginTurn();
+  var p = input.audioB64 ? oaiTranscribe(input.audioB64) : Promise.resolve(input.text || '');
+  return p.then(function(heard){
+    if(!heard) throw new Error(t('tooshort'));
+    return oaiReply(heard).then(function(reply){
+      S.busy = false;
+      document.body.classList.remove('busy');
+      if(!reply){ setStatus(''); push('model', t('apierr') + 'empty response', {err:true}); return; }
+      push('user', heard, {how: input.text ? t('typed') : t('voice')});
+      push('model', reply);
+      setStatus('');
+      speakWithBarge(reply);
+    });
+  }).catch(function(err){
+    S.busy = false;
+    document.body.classList.remove('busy');
+    setStatus('');
+    var msg = String((err && err.message) || err);
+    if(/fetch|network|Failed/i.test(msg)) msg = t('nonet');
+    push('model', msg, {err:true});
+  });
+}
+
+/* ---------- diagnostics ---------- */
+function diag(){
+  var voices = ('speechSynthesis' in window) ? window.speechSynthesis.getVoices() : [];
+  var arVoices = voices.filter(function(v){ return (v.lang||'').toLowerCase().indexOf('ar') === 0; });
+  var lsOk = false;
+  try{ localStorage.setItem('boadx.probe','1'); lsOk = localStorage.getItem('boadx.probe') === '1'; localStorage.removeItem('boadx.probe'); }catch(e){ lsOk = false; }
+  var rec = !!(window.MediaRecorder);
+  var gum = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  return {
+    secureContext: !!window.isSecureContext,
+    https: location.protocol === 'https:',
+    getUserMedia: gum,
+    mediaRecorder: rec,
+    mimeSupport: rec && window.MediaRecorder.isTypeSupported ? {
+      webm: MediaRecorder.isTypeSupported('audio/webm'),
+      webmOpus: MediaRecorder.isTypeSupported('audio/webm;codecs=opus'),
+      mp4: MediaRecorder.isTypeSupported('audio/mp4')
+    } : null,
+    speechSynthesis: ('speechSynthesis' in window),
+    voices: voices.length,
+    arabicVoices: arVoices.length,
+    arabicVoiceNames: arVoices.slice(0,3).map(function(v){ return v.name + ' (' + v.lang + ')'; }),
+    localStorage: lsOk,
+    hasKey: !!S.key,
+    provider: S.provider,
+    model: S.provider === 'openai' ? S.oaiModel : S.model,
+    uiLang: S.ui,
+    replyLang: S.lang,
+    online: navigator.onLine,
+    ua: navigator.userAgent
+  };
+}
+function diagHtml(){
+  var d = diag();
+  function row(label, val, good){
+    var cls = good === true ? 'g' : (good === false ? 'r' : '');
+    return label + ': <span class="' + cls + '">' + esc(String(val)) + '</span>\n';
+  }
+  var h = '';
+  h += row('https / secure', d.https + ' / ' + d.secureContext, d.https && d.secureContext);
+  h += row('getUserMedia', d.getUserMedia, d.getUserMedia);
+  h += row('MediaRecorder', d.mediaRecorder, d.mediaRecorder);
+  if(d.mimeSupport) h += row('mime webm/mp4', d.mimeSupport.webm + ' / ' + d.mimeSupport.mp4);
+  h += row('speechSynthesis', d.speechSynthesis, d.speechSynthesis);
+  h += row('voices', d.voices, d.voices > 0);
+  h += row('arabic voices', d.arabicVoices + (d.arabicVoiceNames.length ? ' — ' + d.arabicVoiceNames.join(', ') : ''), d.arabicVoices > 0);
+  h += row('localStorage', d.localStorage, d.localStorage);
+  h += row('key saved', d.hasKey, d.hasKey);
+  h += row('model', d.model);
+  h += row('online', d.online, d.online);
+  h += row('ua', d.ua);
+  return h;
+}
+
+/* ---------- settings ---------- */
+function openSettings(){
+  $('bargesel').value = S.barge ? '1' : '0';
+  $('provsel').value = S.provider;
+  $('oaimodel').value = S.oaiModel;
+  $('keyin').value = S.key || '';
+  $('modelin').value = S.model;
+  $('langsel').value = S.lang;
+  $('settings').classList.add('open');
+}
+function closeSettings(){ $('settings').classList.remove('open'); }
+
+/* ---------- wiring ---------- */
+function boot(){
+  loadPrefs();
+  meterBars();
+  applyUi();
+  setStatus(t('tap'));
+
+  $('mic').addEventListener('click', function(){
+    if(S.recording){ stopRec(); return; }
+    if(S.busy) return;
+    if(S.speaking){ stopSpeaking(); startRec(); return; }
+    startRec();
+  });
+
+  $('textform').addEventListener('submit', function(e){
+    e.preventDefault();
+    var v = $('textin').value.trim();
+    if(!v || S.busy) return;
+    if(!S.key){ openSettings(); setStatus(t('needkey'), 'warn'); return; }
+    $('textin').value = '';
+    stopSpeaking();
+    ask({text:v});
+  });
+
+  $('setbtn').addEventListener('click', openSettings);
+  $('closebtn').addEventListener('click', closeSettings);
+  $('settings').addEventListener('click', function(e){ if(e.target === $('settings')) closeSettings(); });
+
+  $('langbtn').addEventListener('click', function(){
+    S.ui = (S.ui === 'ar') ? 'en' : 'ar';
+    savePrefs(); applyUi();
+  });
+
+  $('savebtn').addEventListener('click', function(){
+    S.key = $('keyin').value.trim();
+    S.model = $('modelin').value;
+    S.lang = $('langsel').value;
+    S.barge = $('bargesel').value === '1';
+    S.provider = $('provsel').value;
+    S.oaiModel = $('oaimodel').value.trim() || 'gpt-6.1-terra';
+    savePrefs();
+    applyUi();
+    setStatus(t('keyok'), '');
+    closeSettings();
+    setTimeout(function(){ setStatus(t('tap')); }, 1800);
+  });
+
+  $('delbtn').addEventListener('click', function(){
+    S.key = '';
+    lsDel(LS.key);
+    $('keyin').value = '';
+    applyUi();
+    setStatus(t('nokey'), 'warn');
+  });
+
+  $('diagbtn').addEventListener('click', function(){
+    var box = $('diagbox');
+    box.style.display = 'block';
+    box.innerHTML = diagHtml();
+  });
+
+  $('testbtn').addEventListener('click', function(){
+    var key = $('keyin').value.trim() || S.key;
+    var box = $('diagbox');
+    box.style.display = 'block';
+    box.innerHTML = esc(t('testing'));
+    if(!key){ box.innerHTML = '<span class="r">' + esc(t('needkey')) + '</span>'; return; }
+    var prov = $('provsel').value;
+    if(prov === 'openai'){
+      fetch('https://api.openai.com/v1/models', {headers:{'Authorization':'Bearer ' + key}}).then(function(r){
+        return r.json().catch(function(){ return {}; }).then(function(d){
+          if(r.ok) box.innerHTML = '<span class="g">' + esc(t('testok')) + '</span><br>' + diagHtml();
+          else box.innerHTML = '<span class="r">' + esc(t('testfail') + 'HTTP ' + r.status + ' ' + ((d.error && d.error.message) || '')) + '</span><br>' + diagHtml();
+        });
+      }).catch(function(e){
+        box.innerHTML = '<span class="r">' + esc(t('testfail') + String(e && e.message || e)) + '</span><br>' + diagHtml();
+      });
+      return;
+    }
+    var url = API + encodeURIComponent($('modelin').value) + ':generateContent';
+    fetch(url, {
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-goog-api-key':key},
+      body: JSON.stringify({contents:[{role:'user', parts:[{text:'ping'}]}], generationConfig:{maxOutputTokens:16}})
+    }).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(d){
+        if(r.ok){
+          box.innerHTML = '<span class="g">' + esc(t('testok')) + '</span>\n' + diagHtml();
+        } else {
+          box.innerHTML = '<span class="r">' + esc(t('testfail') + 'HTTP ' + r.status + ' ' + ((d.error && d.error.message) || '')) + '</span>\n' + diagHtml();
+        }
+      });
+    }).catch(function(e){
+      box.innerHTML = '<span class="r">' + esc(t('testfail') + String(e && e.message || e)) + '</span>\n' + diagHtml();
+    });
+  });
+
+  // expose a small API for automated checks
+  window.VA = {
+    diag: diag,
+    ask: function(txt){ return ask({text: txt}); },
+    speak: speak,
+    stop: stopSpeaking,
+    state: S,
+    barge: function(v){ S.barge = !!v; return S.barge; },
+    bargeIn: bargeIn,
+    setKey: function(k){ S.key = k; applyUi(); return true; },
+    clear: function(){ S.msgs = []; renderChat(); }
+  };
+}
+
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();
+})();
+</script>
+</body>
+</html>
