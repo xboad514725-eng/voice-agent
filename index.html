@@ -771,7 +771,7 @@ function pickPacks(text){
   for(var i=0;i<TOPICS.length;i++){
     if(TOPICS[i].re.test(t)) want.push(TOPICS[i]);
   }
-  var chosen = [], chars = 0;
+  var chosen = [], chars = 0, packs = [];
   for(var w=0; w<want.length && chosen.length < 3; w++){
     for(var s=0; s<secs.length; s++){
       var title = secs[s].title.toLowerCase();
@@ -780,8 +780,10 @@ function pickPacks(text){
         if(title.indexOf(want[w].tags[k].toLowerCase()) >= 0){ hit = true; break; }
       }
       if(!hit || chosen.indexOf(secs[s]) >= 0) continue;
+      var pack = secs[s].title.split(' — ')[0];
+      if(packs.indexOf(pack) >= 0) continue;      // one document per pack keeps the focus
       if(chars + secs[s].body.length > 70000) continue;
-      chosen.push(secs[s]); chars += secs[s].body.length;
+      chosen.push(secs[s]); packs.push(pack); chars += secs[s].body.length;
       if(chosen.length >= 3) break;
     }
   }
