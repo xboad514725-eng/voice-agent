@@ -186,8 +186,11 @@
 
     <label class="f" for="provsel" id="s_provlabel">مزوّد الذكاء</label>
     <select class="f" id="provsel">
+      <option value="zhipu" data-i18n="optZhipu">Zhipu GLM-4.7-Flash (مجاني)</option>
       <option value="gemini" data-i18n="optGemini">Gemini (فيه مجاني)</option>
-      <option value="openai" data-i18n="optOpenai">OpenAI (ChatGPT)</option>
+      <option value="modelscope" data-i18n="optMS">ModelScope (٢٠٠٠ مجانًا/يوم)</option>
+      <option value="siliconflow" data-i18n="optSF">SiliconFlow (موديلات صغيرة مجانية)</option>
+      <option value="openai" data-i18n="optOpenai">OpenAI (ChatGPT، مدفوع)</option>
     </select>
 
     <label class="f" for="keyin" id="s_keylabel">مفتاح Gemini API</label>
@@ -254,7 +257,7 @@ var S = {
   key:'', model:MODEL_DEFAULT, lang:'auto', ui:'ar',
   msgs:[], busy:false, recording:false, speaking:false,
   barge:true, bargeArm:false, micIdle:false, pendingMic:null,
-  provider:'gemini', oaiModel:'gpt-6.1-terra', oaiStt:'gpt-transcribe', tools:'code',
+  provider:'zhipu', oaiModel:'glm-4.7-flash', oaiStt:'gpt-transcribe', tools:'code',
   mode:'auto', skillsText:'', skillsState:'idle', _secs:null, lastPacks:[],
   stream:null, recorder:null, chunks:[], audioCtx:null, analyser:null,
   raf:0, t0:0, lastVoice:0, voices:[]
@@ -290,13 +293,13 @@ var STR = {
     save:'حفظ', test:'اختبار الاتصال', diagBtn:'التشخيص', del:'حذف المفتاح', close:'قفل',
     l_key:'جيب مفتاح مجاني', l_repo:'الكود على GitHub',
     bargeHint:'اتكلم وهو بيرد، وهو هيقف يسمعك',
-    provLabel:'مزوّد الذكاء', optGemini:'Gemini (فيه مجاني)', optOpenai:'OpenAI (ChatGPT)',
+    provLabel:'مزوّد الذكاء', optGemini:'Gemini (فيه مجاني)', optOpenai:'OpenAI (مدفوع)', optZhipu:'Zhipu GLM-4.7-Flash (مجاني)', optMS:'ModelScope (٢٠٠٠ مجانًا/يوم)', optSF:'SiliconFlow (موديلات صغيرة)',
     oaiLabel:'موديل OpenAI', oaiHint:'gpt-6-luna رخيص، gpt-6.1-terra وسط، gpt-6.3-astra الأقوى',
-    s_keyhelp:'Gemini: من aistudio.google.com/apikey (مجاني). OpenAI: من platform.openai.com/api-keys.',
+    s_keyhelp:'Zhipu: bigmodel.cn (مجاني). Gemini: aistudio.google.com/apikey. ModelScope: modelscope.cn. SiliconFlow: siliconflow.cn. OpenAI: platform.openai.com/api-keys.',
     l_oai:'مفتاح OpenAI',
     toolsLabel:'أدوات الأيجنت', optToolsCode:'تشغيل كود + قراءة لينكات (مجاني)', optToolsSearch:'بحث في الويب (ممكن يحتاج فلوس)', optToolsNone:'من غير أدوات',
     toolsHint:'بالتولز دي هو بيشغّل بايثون فعليًا ويقرا اللينكات اللي تبعتها، مش بيتكلم بس.',
-    toolCode:'شغّلت كود', toolUrl:'قرأت لينك', toolSearch:'بحثت في الويب',
+    toolCode:'شغّلت كود', toolUrl:'قرأت لينك', toolSearch:'بحثت في الويب', noStt:'المزوّد ده مش بيعمل تحويل صوت؛ استخدم Gemini أو اكتب.',
     modeLabel:'النسخة', optAuto2:'ذكية — مركزة + الباكدج اللي تخص السؤال', optLight:'خفيفة — القواعد المركزة بس', optFull:'كاملة — كل الباكدجات كاملة',
     modeLightStat:'خفيفة: قواعد مختصرة (~٤ آلاف حرف)', modeFullStat:'كاملة: بتقرا skills.md كله',
     modeLoading:'بحمّل النسخة الكاملة...', modeErr:'النسخة الكاملة مش موجودة (skills.md)', badgeFull:'كامل'
@@ -329,13 +332,13 @@ var STR = {
     save:'Save', test:'Test connection', diagBtn:'Diagnostics', del:'Delete key', close:'Close',
     l_key:'Get a free key', l_repo:'Code on GitHub',
     bargeHint:'Talk while it answers and it stops to listen',
-    provLabel:'AI provider', optGemini:'Gemini (has a free tier)', optOpenai:'OpenAI (ChatGPT)',
+    provLabel:'AI provider', optGemini:'Gemini (free tier)', optOpenai:'OpenAI (paid)', optZhipu:'Zhipu GLM-4.7-Flash (free)', optMS:'ModelScope (2000 free/day)', optSF:'SiliconFlow (small free models)',
     oaiLabel:'OpenAI model', oaiHint:'gpt-6-luna cheapest, gpt-6.1-terra mid, gpt-6.3-astra strongest',
     s_keyhelp:'Gemini: aistudio.google.com/apikey (free). OpenAI: platform.openai.com/api-keys.',
     l_oai:'OpenAI key',
     toolsLabel:'Agent tools', optToolsCode:'Run code + read links (free)', optToolsSearch:'Web search (may be paid)', optToolsNone:'No tools',
     toolsHint:'With these it actually runs Python and reads the links you send, instead of only talking.',
-    toolCode:'Ran code', toolUrl:'Read link', toolSearch:'Searched the web',
+    toolCode:'Ran code', toolUrl:'Read link', toolSearch:'Searched the web', noStt:'This provider has no speech-to-text here; use Gemini or type.',
     modeLabel:'Version', optAuto2:'Smart — focused core + the pack that fits the question', optLight:'Light — the focused core only', optFull:'Full — every pack on every turn',
     modeLightStat:'Light: condensed rules (~4k chars)', modeFullStat:'Full: reads all of skills.md',
     modeLoading:'Loading the full version...', modeErr:'Full version not found (skills.md)', badgeFull:'FULL'
@@ -873,7 +876,7 @@ function friendlyError(status, data){
 function ask(input){
   if(!S.key){ openSettings(); return Promise.resolve(); }
   if(S.busy) return Promise.resolve();
-  if(S.provider === 'openai') return askOpenAI(input);
+  if(S.provider !== 'gemini') return askOpenAI(input);
   return askGemini(input);
 }
 function beginTurn(){
@@ -973,6 +976,77 @@ function askGemini(input){
   });
 }
 
+/* ---------- providers: one OpenAI-compatible code path, plus Gemini native ---------- */
+var PROVIDERS = {
+  zhipu:      {label:'Zhipu GLM (مجاني)',      base:'https://open.bigmodel.cn/api/paas/v4', model:'glm-4.7-flash', stt:'', chat:true},
+  modelscope: {label:'ModelScope (٢٠٠٠ مجانًا/يوم)', base:'https://api-inference.modelscope.cn/v1', model:'deepseek-ai/DeepSeek-V4-Flash', stt:'', chat:true},
+  siliconflow:{label:'SiliconFlow (موديلات صغيرة مجانية)', base:'https://api.siliconflow.cn/v1', model:'Qwen/Qwen3-8B', stt:'', chat:true},
+  openai:     {label:'OpenAI (مدفوع)',          base:'https://api.openai.com/v1', model:'gpt-6.1-terra', stt:'gpt-transcribe', chat:true},
+  gemini:     {label:'Gemini (فيه مجاني)',      base:'', model:'gemini-4-hydrogen', stt:'', chat:false}
+};
+function prov(){ return PROVIDERS[S.provider] || PROVIDERS.zhipu; }
+function compatBase(){ var b = prov().base; return b.replace(/\/+$/,''); }
+
+/* Browser speech recognition, used when the provider has no transcription endpoint. */
+function listenSpeech(){
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR) return Promise.reject(new Error(t('noStt')));
+  return new Promise(function(resolve, reject){
+    var r = new SR();
+    r.lang = (S.lang === 'en') ? 'en-US' : 'ar-EG';
+    r.interimResults = false;
+    r.maxAlternatives = 1;
+    var done = false;
+    r.onresult = function(e){
+      done = true;
+      var txt = '';
+      for(var i=0;i<e.results.length;i++) txt += e.results[i][0].transcript;
+      resolve(txt.trim());
+    };
+    r.onerror = function(e){ if(!done){ done = true; reject(new Error(e.error || 'speech')); } };
+    r.onend = function(){ if(!done){ done = true; reject(new Error('no speech')); } };
+    try{ r.start(); }catch(e){ reject(e); }
+  });
+}
+function transcribeCompat(audioB64){
+  var stt = prov().stt;
+  if(!stt) return Promise.resolve('');
+  var fd = new FormData();
+  fd.append('file', b64ToBlob(audioB64), 'speech.wav');
+  fd.append('model', stt);
+  return fetch(compatBase() + '/audio/transcriptions', {
+    method:'POST', headers:{'Authorization':'Bearer ' + S.key}, body: fd
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(d){
+      if(!r.ok) throw new Error(oaiErr(r.status, d));
+      return String(d.text || '').trim();
+    });
+  });
+}
+function chatCompat(messages, maxTokens, modelOverride){
+  return fetch(compatBase() + '/chat/completions', {
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer ' + S.key},
+    body: JSON.stringify({model: modelOverride || S.oaiModel || prov().model, messages: messages, max_tokens: maxTokens || 800, temperature: 0.75})
+  }).then(function(r){
+    return r.json().catch(function(){ return {}; }).then(function(d){
+      if(!r.ok) throw new Error(oaiErr(r.status, d));
+      var c = d.choices && d.choices[0];
+      var out = (c && c.message && (c.message.content || c.message.reasoning_content)) || '';
+      return String(out).trim();
+    }, function(err){
+      throw err;
+    }).catch(function(err){
+      // a model id the account does not have: retry once with the plain GLM-4.7 id
+      var msg = String(err && err.message || err);
+      if(!modelOverride && S.provider === 'zhipu' && /model|404|400/i.test(msg) && (S.oaiModel || '') !== 'glm-4.7'){
+        return chatCompat(messages, maxTokens, 'glm-4.7');
+      }
+      throw err;
+    });
+  });
+}
+
 /* ---------- OpenAI provider ---------- */
 function oaiErr(status, d){
   var msg = (d && d.error && d.error.message) || '';
@@ -999,6 +1073,17 @@ function oaiTranscribe(audioB64){
       return String(d.text || '').trim();
     });
   });
+}
+function compatReply(heard){
+  var msgs = [{role:'system', content: systemPrompt(null, heard)}];
+  var hist = S.msgs.slice(-10);
+  while(hist.length && hist[0].role !== 'user') hist.shift();
+  for(var i=0;i<hist.length;i++){
+    if(hist[i].err) continue;
+    msgs.push({role: hist[i].role === 'user' ? 'user' : 'assistant', content: hist[i].text});
+  }
+  msgs.push({role:'user', content: heard});
+  return chatCompat(msgs, 800);
 }
 function oaiReply(heard){
   var input = [];
@@ -1037,10 +1122,10 @@ function oaiReply(heard){
 function askOpenAI(input){
   beginTurn();
   var t0 = Date.now();
-  var p = input.audioB64 ? oaiTranscribe(input.audioB64) : Promise.resolve(input.text || '');
+  var p = input.audioB64 ? (transcribeCompat(input.audioB64).catch(function(){ return listenSpeech(); })) : Promise.resolve(input.text || '');
   return p.then(function(heard){
     if(!heard) throw new Error(t('tooshort'));
-    return oaiReply(heard).then(function(reply){
+    return compatReply(heard).then(function(reply){
       S.busy = false;
       document.body.classList.remove('busy');
       if(!reply){ setStatus(''); push('model', t('apierr') + 'empty response', {err:true}); return; }
@@ -1185,8 +1270,11 @@ function boot(){
     S.model = $('modelin').value;
     S.lang = $('langsel').value;
     S.barge = $('bargesel').value === '1';
+    var oldProv = S.provider;
     S.provider = $('provsel').value;
-    S.oaiModel = $('oaimodel').value.trim() || 'gpt-6.1-terra';
+    var typedModel = $('oaimodel').value.trim();
+    S.oaiModel = typedModel || prov().model;
+    if(oldProv !== S.provider && (!typedModel || typedModel === (PROVIDERS[oldProv]||{}).model)) S.oaiModel = prov().model;
     S.tools = $('toolsel').value;
     var newMode = $('modesel').value;
     if(newMode !== 'light' && S.skillsState !== 'ready') loadSkills();
@@ -1224,9 +1312,10 @@ function boot(){
     box.style.display = 'block';
     box.innerHTML = esc(t('testing'));
     if(!key){ box.innerHTML = '<span class="r">' + esc(t('needkey')) + '</span>'; return; }
-    var prov = $('provsel').value;
-    if(prov === 'openai'){
-      fetch('https://api.openai.com/v1/models', {headers:{'Authorization':'Bearer ' + key}}).then(function(r){
+    var pv2 = $('provsel').value;
+    if(pv2 !== 'gemini'){
+      var base2 = (PROVIDERS[pv2] || PROVIDERS.zhipu).base.replace(/\/+$/,'');
+      fetch(base2 + '/models', {headers:{'Authorization':'Bearer ' + key}}).then(function(r){
         return r.json().catch(function(){ return {}; }).then(function(d){
           if(r.ok) box.innerHTML = '<span class="g">' + esc(t('testok')) + '</span><br>' + diagHtml();
           else box.innerHTML = '<span class="r">' + esc(t('testfail') + 'HTTP ' + r.status + ' ' + ((d.error && d.error.message) || '')) + '</span><br>' + diagHtml();
