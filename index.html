@@ -280,7 +280,7 @@ var STR = {
     quota:'الحد المجاني خلص دلوقتي، استنى شوية وجرب تاني.',
     apierr:'حصل خطأ من جوجل: ', 
     stop:'اضغط عشان توقف', clear:'مسح',
-    saved:'تم الحفظ', nokey:'مفيش مفتاح', keyok:'المفتاح محفوظ', keyshort:'المفتاح شكله ناقص — كوبيه كله تاني.',
+    saved:'تم الحفظ', nokey:'مفيش مفتاح', keyok:'المفتاح محفوظ', switching:'الموديل مشغول دلوقتي، بجرب موديل تاني…', modelchip:'موديل بديل', keyshort:'المفتاح شكله ناقص — كوبيه كله تاني.',
     testing:'بجرب الاتصال...', testok:'الاتصال شغال ✓', testfail:'الاتصال فشل: ',
     copynote:'المفتاح محفوظ في المتصفح بس.',
     bargeLabel:'المقاطعة', bargeOn:'شغال — اقدر اقاطعك وانت بتتكلم', bargeOff:'مقفول — اضغط المايك عشان توقفني',
@@ -319,7 +319,7 @@ var STR = {
     quota:'Free limit reached for now. Wait a bit and retry.',
     apierr:'Google returned an error: ',
     stop:'Tap to stop', clear:'Clear',
-    saved:'Saved', nokey:'No key', keyok:'Key saved', keyshort:'That key looks incomplete — copy it again.',
+    saved:'Saved', nokey:'No key', keyok:'Key saved', switching:'That model is busy, trying another one…', modelchip:'backup model', keyshort:'That key looks incomplete — copy it again.',
     testing:'Testing connection...', testok:'Connection works ✓', testfail:'Connection failed: ',
     copynote:'The key stays in this browser only.',
     bargeLabel:'Interrupting', bargeOn:'On — you can cut me off while I speak', bargeOff:'Off — tap the mic to stop me',
@@ -433,7 +433,8 @@ function renderChat(){
     if(m.tools && m.tools.length){
       var chips = '';
       for(var k=0;k<m.tools.length;k++){
-        var lbl = m.tools[k] === 'code' ? t('toolCode') : (m.tools[k] === 'url' ? t('toolUrl') : t('toolSearch'));
+        var tk = m.tools[k];
+        var lbl = tk === 'code' ? t('toolCode') : (tk === 'url' ? t('toolUrl') : (tk.indexOf('model:') === 0 ? t('modelchip') + ' ' + tk.slice(6) : t('toolSearch')));
         chips += '<span class="chip">' + esc(lbl) + '</span>';
       }
       if(m.ms) chips += '<span class="chip">' + (m.ms/1000).toFixed(1) + 's</span>';
@@ -510,7 +511,13 @@ function stripForSpeech(s){
 function speak(text){
   if(!text) return;
   if(S.key && S.provider === 'gemini' && !S.ttsOff){
-    speakGemini(text).catch(function(){ speakBrowser(text); });
+    speakGemini(text).catch(function(e1){
+      var m = String(e1 && e1.message || '');
+      if(/429|5\d\d|404/.test(m)){
+        return speakGemini(text, TTS_FALLBACK).catch(function(){ speakBrowser(text); });
+      }
+      speakBrowser(text);
+    });
     return;
   }
   speakBrowser(text);
@@ -542,6 +549,7 @@ function stopSpeaking(){
 
 /* ---------- spoken reply: Gemini TTS first, browser voice only as a fallback ---------- */
 var TTS_MODEL = 'gemini-3.8-flash-lite-tts';
+var TTS_FALLBACK = 'gemini-3.8-flash-tts';
 var TTS_VOICE_AR = 'Kore', TTS_VOICE_EN = 'Puck';
 function playPcm(b64, rate){
   var bin = atob(b64), n = bin.length, bytes = new Uint8Array(n);
@@ -562,9 +570,9 @@ function playPcm(b64, rate){
     src.start();
   });
 }
-function speakGemini(text){
+function speakGemini(text, model){
   var arabic = /[\u0600-\u06FF]/.test(text);
-  var url = API + encodeURIComponent(TTS_MODEL) + ':generateContent';
+  var url = API + encodeURIComponent(model || TTS_MODEL) + ':generateContent';
   var body = {
     contents:[{role:'user', parts:[{text: stripForSpeech(text).slice(0, 1200)}]}],
     generationConfig:{
@@ -578,7 +586,7 @@ function speakGemini(text){
     body: JSON.stringify(body)
   }).then(function(r){
     return r.json().catch(function(){ return {}; }).then(function(d){
-      if(!r.ok) throw new Error('tts ' + r.status);
+      if(!r.ok) throw new Error('tts ' + r.status + ((d.error && d.error.status) ? ' ' + d.error.status : ''));
       var cand = d.candidates && d.candidates[0];
       var parts = (cand && cand.content && cand.content.parts) || [];
       for(var i=0;i<parts.length;i++){
@@ -970,8 +978,10 @@ function askGemini(input){
   if(input.text) parts.push({text: input.text});
   parts.push({text: outFormat()});
 
-  var url = API + encodeURIComponent(S.model) + ':generateContent';
-
+  var ladder = [S.model];
+  ['gemini-4-hydrogen','gemini-3.8-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite'].forEach(function(m){
+    if(ladder.indexOf(m) < 0) ladder.push(m);
+  });
   var tl = toolSpec();
   var ut = input.text || '';
   var packs = (S.mode === 'full' && S.skillsState === 'ready') ? S.skillsText : null;
@@ -979,7 +989,7 @@ function askGemini(input){
   if(tl) variants.push(buildBody(parts, false, null, packs, ut));
   if(packs) variants.push(buildBody(parts, false, null, packs.slice(0, 60000), ut));
 
-  function fire(body){
+  function fire(body, url){
     var ctrl = ('AbortController' in window) ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 45000) : 0;
     return fetch(url, {
@@ -998,19 +1008,37 @@ function askGemini(input){
     });
   }
 
-  function attempt(i){
-    return fire(variants[i]).then(function(r){
+  function attempt(i, url){
+    return fire(variants[i], url).then(function(r){
       // A field this API version does not know (thinkingConfig, tools) is retried in a simpler shape.
       if(!r.res.ok && r.res.status === 400 && i < variants.length - 1){
         var m = JSON.stringify(r.data || {});
         if(/thinking|tool|Unknown name|Invalid JSON payload|Cannot find field|not supported|token|too large|exceed/i.test(m)){
-          return attempt(i + 1);
+          return attempt(i + 1, url);
         }
       }
       return r;
     });
   }
-  return attempt(0).then(function(r){
+  function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+  function tryModel(mi, retry){
+    var url = API + encodeURIComponent(ladder[mi]) + ':generateContent';
+    return attempt(0, url).then(function(r){
+      var retriable = !r.res.ok && (r.res.status === 429 || r.res.status >= 500);
+      if(retriable){
+        if(retry < 1){
+          return sleep(900 + Math.floor(Math.random() * 700)).then(function(){ return tryModel(mi, retry + 1); });
+        }
+        if(mi < ladder.length - 1){
+          setStatus(t('switching'), 'warn');
+          return tryModel(mi + 1, 0);
+        }
+      }
+      r.model = ladder[mi];
+      return r;
+    });
+  }
+  return tryModel(0, 0).then(function(r){
     S.busy = false;
     document.body.classList.remove('busy');
     if(!r.res.ok){
@@ -1039,6 +1067,7 @@ function askGemini(input){
     } else {
       push('user', heard || t('voice'), {how:heard ? t('voice') : ''});
     }
+    if(r.model && r.model !== S.model) used.push('model:' + r.model);
     push('model', out.reply, {tools: used, ms: Date.now() - t0});
     S.msgs[S.msgs.length-2].text = heard || (input.text || '');
     setStatus('');
