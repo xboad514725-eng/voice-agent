@@ -174,7 +174,8 @@
 <div class="modal" id="settings">
   <div class="sheet">
     <h2 id="s_title">الإعدادات</h2>
-    <p class="hint" id="s_hint">المفتاح بيتخزن في المتصفح بس وبيتبعت لجوجل فقط. مفيش سيرفر ومفيش حد تاني بيشوفه.</p>
+    <p class="hint" id="s_hint">المفتاح في ذاكرة الصفحة بس: مبيتخزنش على الجهاز، وبيتبعت لجوجل فقط، وبيتمسح أول ما تقفل الصفحة. مش في الكود ولا على GitHub.</p>
+    <button class="btn danger" id="wipebtn" style="margin-top:4px">امسح المفتاح والمحادثة</button>
 
     <label class="f" for="modesel" id="s_modelabel">النسخة</label>
     <select class="f" id="modesel">
@@ -280,7 +281,7 @@ var STR = {
     quota:'الحد المجاني خلص دلوقتي، استنى شوية وجرب تاني.',
     apierr:'حصل خطأ من جوجل: ', 
     stop:'اضغط عشان توقف', clear:'مسح',
-    saved:'تم الحفظ', nokey:'مفيش مفتاح', keyok:'المفتاح محفوظ',
+    saved:'تم الحفظ', nokey:'مفيش مفتاح', keyok:'المفتاح شغال للجلسة دي',
     errOffline:'النت واقف على الموبايل. شغّل الداتا أو الواي فاي وجرب تاني.',
     errTimeout:'الاتصال بطيء وجوجل ماردتش في الوقت. جرب تاني، ولو نتك ضعيف قرّب من الراوتر.',
     errNet:'مش قادر أوصل لجوجل. لو النت شغال عندك، جرب تاني بعد شوية.',
@@ -288,13 +289,13 @@ var STR = {
     errBusy:'جوجل مشغولة دلوقتي وكل الموديلات ردت مشغولة. استنى دقيقة وجرب.',
     errQuota:'خلصت الحصة المجانية دلوقتي. استنى شوية، أو استخدم مفتاح تاني من إعدادات.',
     voiceFailed:'الرد وصل بس الصوت ماشتغلش — صوت جوجل مش متاح دلوقتي. اضغط على الرد عشان أقراه تاني.',
-    voiceChip:'من غير صوت', switching:'الموديل مشغول دلوقتي، بجرب موديل تاني…', modelchip:'موديل بديل', keyshort:'المفتاح شكله ناقص — كوبيه كله تاني.',
+    voiceChip:'من غير صوت', switching:'الموديل مشغول دلوقتي، بجرب موديل تاني…', modelchip:'موديل بديل', keyshort:'المفتاح شكله ناقص — كوبيه كله تاني.', wiped:'اتمسح المفتاح والمحادثة',
     testing:'بجرب الاتصال...', testok:'الاتصال شغال ✓', testfail:'الاتصال فشل: ',
     copynote:'المفتاح محفوظ في المتصفح بس.',
     bargeLabel:'المقاطعة', bargeOn:'شغال — اقدر اقاطعك وانت بتتكلم', bargeOff:'مقفول — اضغط المايك عشان توقفني',
     optAuto:'تلقائي (زي لغتك)', optAr:'عربي', optEn:'English',
     s_title:'الإعدادات',
-    s_hint:'المفتاح بيتخزن في المتصفح بس وبيتبعت لجوجل فقط. مفيش سيرفر ومفيش حد تاني بيشوفه.',
+    s_hint:'المفتاح في ذاكرة الصفحة بس: مبيتخزنش على الجهاز، وبيتبعت لجوجل فقط، وبيتمسح أول ما تقفل الصفحة. مش في الكود ولا على GitHub.',
     s_keylabel:'مفتاح Gemini API',
     s_keyhelp:'هاته من aistudio.google.com/apikey (مجاني). متحطش المفتاح في أي كود أو على GitHub.',
     s_modellabel:'الموديل', s_langlabel:'لغة الرد',
@@ -327,7 +328,7 @@ var STR = {
     quota:'Free limit reached for now. Wait a bit and retry.',
     apierr:'Google returned an error: ',
     stop:'Tap to stop', clear:'Clear',
-    saved:'Saved', nokey:'No key', keyok:'Key saved',
+    saved:'Saved', nokey:'No key', keyok:'Key set for this session',
     errOffline:'Your phone is offline. Turn on data or Wi-Fi and try again.',
     errTimeout:'The connection is slow and Google did not answer in time. Try again; move closer to the router if your signal is weak.',
     errNet:'I could not reach Google. If your connection is fine, try again in a moment.',
@@ -335,13 +336,13 @@ var STR = {
     errBusy:'Google is busy right now and every model refused. Wait a minute and try again.',
     errQuota:'Your free quota is used up for now. Wait a bit, or use another key in settings.',
     voiceFailed:'The answer arrived but the voice failed — Google TTS is not available right now. Tap the reply to have it read again.',
-    voiceChip:'no voice', switching:'That model is busy, trying another one…', modelchip:'backup model', keyshort:'That key looks incomplete — copy it again.',
+    voiceChip:'no voice', switching:'That model is busy, trying another one…', modelchip:'backup model', keyshort:'That key looks incomplete — copy it again.', wiped:'Key and chat cleared',
     testing:'Testing connection...', testok:'Connection works ✓', testfail:'Connection failed: ',
     copynote:'The key stays in this browser only.',
     bargeLabel:'Interrupting', bargeOn:'On — you can cut me off while I speak', bargeOff:'Off — tap the mic to stop me',
     optAuto:'Auto (your language)', optAr:'Arabic', optEn:'English',
     s_title:'Settings',
-    s_hint:'The key is stored in this browser only and sent to Google only. No server, nobody else sees it.',
+    s_hint:'The key lives in this page memory only: never written to the device, sent to Google only, gone when you close the page. Not in the code, not on GitHub.',
     s_keylabel:'Gemini API key',
     s_keyhelp:'Get one at aistudio.google.com/apikey (free). Never put the key in code or on GitHub.',
     s_modellabel:'Model', s_langlabel:'Reply language',
@@ -379,7 +380,8 @@ function keyProblem(k){
   return key.length < 20 ? 'short' : '';
 }
 function loadPrefs(){
-  var k = lsGet(LS.key); if(k) S.key = cleanKey(k);
+  try{ localStorage.removeItem(LS.key); }catch(e){}   // older builds stored the key here; wipe it
+  S.key = '';
   var m = lsGet(LS.model); if(m) S.model = m;
   var l = lsGet(LS.lang); if(l) S.lang = l;
   var u = lsGet(LS.ui); if(u) S.ui = u;
@@ -391,7 +393,7 @@ function loadPrefs(){
   var qv = (location.search.match(/[?&]v=(full|light|auto)/) || [])[1]; if(qv) S.mode = qv;
 }
 function savePrefs(){
-  lsSet(LS.key, S.key); lsSet(LS.model, S.model); lsSet(LS.lang, S.lang); lsSet(LS.ui, S.ui);
+  try{ localStorage.removeItem(LS.key); }catch(e){} lsSet(LS.model, S.model); lsSet(LS.lang, S.lang); lsSet(LS.ui, S.ui);
   lsSet(LS.barge, S.barge ? '1' : '0');
   lsSet(LS.prov, S.provider); lsSet(LS.oai, S.oaiModel); lsSet(LS.tools, S.tools); lsSet(LS.mode, S.mode);
 }
@@ -1362,6 +1364,7 @@ function diag(){
     arabicVoiceNames: arVoices.slice(0,3).map(function(v){ return v.name + ' (' + v.lang + ')'; }),
     localStorage: lsOk,
     hasKey: !!S.key,
+    keyStorage: 'memory only',
     tts: (S.key && S.provider === 'gemini') ? TTS_MODEL : 'browser',
     promptChars: S.lastPromptChars || 0,
     lastError: S.lastError || null,
@@ -1425,7 +1428,7 @@ function boot(){
   loadMem();
   meterBars();
   applyUi();
-  setStatus(t('tap'));
+  setStatus(S.key ? t('tap') : t('needkey'), S.key ? '' : 'warn');
   if(S.mode !== 'light') loadSkills();
 
   $('mic').addEventListener('click', function(){
@@ -1474,6 +1477,18 @@ function boot(){
     setStatus(kp === 'short' ? t('keyshort') : t('keyok'), kp === 'short' ? 'warn' : '');
     closeSettings();
     setTimeout(function(){ setStatus(t('tap')); }, 1800);
+  });
+
+  $('wipebtn').addEventListener('click', function(){
+    S.key = '';
+    clearMem();
+    try{
+      Object.keys(LS).forEach(function(k){ try{ localStorage.removeItem(LS[k]); }catch(e){} });
+    }catch(e){}
+    $('keyin').value = '';
+    applyUi();
+    setStatus(t('wiped'), '');
+    closeSettings();
   });
 
   $('clearbtn').addEventListener('click', function(){
